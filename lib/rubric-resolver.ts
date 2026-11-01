@@ -189,55 +189,5 @@ export async function resolveRubricForExam(
     ? DEFAULT_IELTS_WRITING_RUBRIC
     : DEFAULT_INTERNAL_RUBRIC;
 
-  if (!examId) return baseRubric;
-
-  try {
-    const { data: exam } = await supabase
-      .from("exams")
-      .select("scoring_rubric_id, scoring_rubric_override")
-      .eq("id", examId)
-      .maybeSingle();
-
-    if (exam?.scoring_rubric_id) {
-      const { data: rubricRow } = await supabase
-        .from("scoring_rubrics")
-        .select("*")
-        .eq("id", exam.scoring_rubric_id)
-        .maybeSingle();
-
-      if (rubricRow) {
-        baseRubric = {
-          id: rubricRow.id,
-          name: rubricRow.name,
-          description: rubricRow.description,
-          framework: rubricRow.framework || "IELTS",
-          language: rubricRow.language || "EN",
-          scale: {
-            min: Number(rubricRow.scale_min ?? 0),
-            max: Number(rubricRow.scale_max ?? 9),
-            step: Number(rubricRow.scale_step ?? 0.5),
-          },
-          criteria: Array.isArray(rubricRow.criteria) ? rubricRow.criteria : baseRubric.criteria,
-          outputLanguage: rubricRow.output_language || "vi",
-        };
-      }
-    }
-
-    // Apply exam-level override if specified
-    if (exam?.scoring_rubric_override && typeof exam.scoring_rubric_override === "object") {
-      const override = exam.scoring_rubric_override;
-      baseRubric = {
-        ...baseRubric,
-        ...override,
-        scale: {
-          ...baseRubric.scale,
-          ...(override.scale || {}),
-        },
-      };
-    }
-  } catch (err) {
-    console.warn("Failed to resolve rubric from DB, using default fallback:", err);
-  }
-
   return baseRubric;
 }

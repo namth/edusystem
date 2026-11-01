@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import TeacherLayout from "@/components/TeacherLayout";
 import { supabase } from "@/lib/supabase";
+import { uploadMediaFile } from "@/lib/upload-media";
 import {
   Plus,
   Search,
@@ -172,29 +173,12 @@ export default function TeacherFlashcardManagerPage() {
     if (!file) return;
 
     try {
-      const fileExt = file.name.split(".").pop() || "jpg";
-      const fileName = `fc_img_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.${fileExt}`;
-      const { data, error } = await supabase.storage.from("flashcard-assets").upload(fileName, file, {
-        cacheControl: "3600",
-        upsert: true,
-      });
-
-      if (!error && data) {
-        const { data: publicData } = supabase.storage.from("flashcard-assets").getPublicUrl(fileName);
-        if (publicData?.publicUrl) {
-          setImageUrl(publicData.publicUrl);
-          return;
-        }
-      }
-    } catch (err) {
-      console.warn("Storage upload fallback:", err);
+      setImageUrl(await uploadMediaFile(file, "image"));
+    } catch (err: any) {
+      alert("Không tải được ảnh lên: " + err.message);
+    } finally {
+      e.target.value = "";
     }
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      if (evt.target?.result) setImageUrl(evt.target.result as string);
-    };
-    reader.readAsDataURL(file);
   };
 
   const handlePlayAudio = (card: FlashcardItem) => {

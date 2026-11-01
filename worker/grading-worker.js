@@ -32,6 +32,31 @@ async function main() {
 
   console.log(`⚡ [Grading Worker] Listening for GRADING_REQUESTED events as '${CONSUMER}'...`);
 
+  // 1.1 Automatic Database Heartbeat (Pings Supabase & Neo4j every 12 hours)
+  async function pingDatabaseHeartbeat() {
+    try {
+      const res = await fetch(`${APP_URL}/api/heartbeat`, {
+        method: "GET",
+        headers: { "User-Agent": `GradingWorker-${CONSUMER}` },
+      });
+      if (!res.ok) {
+        console.warn(`⚠️ [Database Heartbeat] HTTP status ${res.status}`);
+        return;
+      }
+      const data = await res.json();
+      console.log(
+        `💓 [Database Heartbeat] Keep-alive ping: Status=${data.status}, PG=${data.databases?.postgres?.status} (${data.databases?.postgres?.latencyMs}ms), Neo4j=${data.databases?.neo4j?.status} (${data.databases?.neo4j?.latencyMs}ms)`
+      );
+    } catch (err) {
+      console.warn(`⚠️ [Database Heartbeat] Unable to reach ${APP_URL}/api/heartbeat:`, err.message);
+    }
+  }
+
+  // Initial ping on startup, then every 12 hours
+  pingDatabaseHeartbeat();
+  const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+  setInterval(pingDatabaseHeartbeat, TWELVE_HOURS_MS);
+
   // 2. Continuous Consumer Loop
   while (true) {
     try {

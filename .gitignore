@@ -45,3 +45,5 @@ next-env.d.ts
 /.agents/
 *.md
 /docs/
+# Media bài học / file upload khi chạy local (production gắn thư mục ngoài)
+/public/media/

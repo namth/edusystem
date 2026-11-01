@@ -5,7 +5,6 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { syncStudentEnrolledInClass } from "@/lib/neo4j";
 import {
   School,
   User,
@@ -108,14 +107,12 @@ export default function JoinClassPage({ params }: { params: Promise<{ classId: s
 
           // Check if current user is already enrolled
           if (user) {
-            const { data: enr } = await supabase
-              .from("enrollments")
-              .select("id")
-              .eq("student_id", user.id)
-              .eq("class_id", classRow.id)
-              .maybeSingle();
-
-            if (enr) setIsAlreadyEnrolled(true);
+            const chkRes = await fetch("/api/classes/join", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ classId: classRow.id }),
+            }).then(r => r.json()).catch(() => ({ alreadyEnrolled: false }));
+            if (chkRes.alreadyEnrolled) setIsAlreadyEnrolled(true);
           }
         }
       } catch (err) {
@@ -128,23 +125,16 @@ export default function JoinClassPage({ params }: { params: Promise<{ classId: s
     loadClassData();
   }, [rawClassId, user]);
 
-  // Helper: Enroll Student into Class & Sync Neo4j
+  // Helper: Enroll Student into Class via Secure Server API
   const enrollStudent = async (studentId: string, targetClassId: string) => {
-    try {
-      await supabase.from("enrollments").upsert(
-        [
-          {
-            id: `enr_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-            student_id: studentId,
-            class_id: targetClassId,
-            status: "APPROVED",
-          },
-        ],
-        { onConflict: "student_id,class_id" }
-      );
-      await syncStudentEnrolledInClass(studentId, targetClassId);
-    } catch (err) {
-      console.error("Enrollment error:", err);
+    const res = await fetch("/api/classes/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ classId: targetClassId }),
+    });
+    const data = await res.json();
+    if (!data.success && !data.alreadyEnrolled) {
+      throw new Error(data.error || "Ghi danh vào lớp thất bại");
     }
   };
 

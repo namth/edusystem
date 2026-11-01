@@ -38,7 +38,7 @@ export async function setAuthCookie(payload: TokenPayload) {
   const cookieStore = await cookies();
   cookieStore.set("auth_token", token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.COOKIE_SECURE === "true",
     sameSite: "lax",
     path: "/",
     maxAge: 7 * 24 * 60 * 60, // 7 days

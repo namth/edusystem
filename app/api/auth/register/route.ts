@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { queryPg } from "@/lib/db-pg";
 import { hashPassword } from "@/lib/auth";
+import { IdGenerator } from "@/lib/id-generator";
 
 export async function POST(req: Request) {
   try {
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     const passwordToUse = password.trim();
     const hashedPassword = hashPassword(passwordToUse);
     const nameToUse = name?.trim() || emailToUse.split("@")[0];
-    const newUserId = `usr_student_${Date.now().toString().slice(-6)}_${Math.random().toString(36).slice(2, 7)}`;
+    const newUserId = IdGenerator.user("student");
 
     try {
       await queryPg(

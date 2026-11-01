@@ -1,9 +1,9 @@
 import neo4j, { Driver } from "neo4j-driver";
 
-const uri = process.env.NEO4J_URI || "neo4j+s://b2fe9d81.databases.neo4j.io";
-const user = process.env.NEO4J_USERNAME || "b2fe9d81";
-const password = process.env.NEO4J_PASSWORD || "XCK91qP3dMKCcBhwpQBBoYnQ6HQXuYm2zYayuZ-KOak";
-const databaseName = process.env.NEO4J_DATABASE || "b2fe9d81";
+const uri = process.env.NEO4J_URI || "neo4j://localhost:7687";
+const user = process.env.NEO4J_USERNAME || "neo4j";
+const password = process.env.NEO4J_PASSWORD || "";
+const databaseName = process.env.NEO4J_DATABASE || "neo4j";
 
 let driver: Driver | null = null;
 
@@ -91,6 +91,46 @@ export async function getExamCourseMapping() {
     examId: r.get("examId") as string,
     courseId: r.get("courseId") as string,
     courseTitle: r.get("courseTitle") as string,
+  }));
+}
+
+export async function syncCandidateAppliedForClass(
+  candidate: { id?: string; name: string; email: string; phone?: string },
+  classId: string,
+  submissionId: string,
+  score?: number
+) {
+  const cypher = `
+    MERGE (s:Student {email: $email})
+    ON CREATE SET s.id = $id, s.name = $name, s.phone = $phone, s.created_at = datetime()
+    ON MATCH SET s.name = $name, s.phone = $phone
+    MERGE (c:Class {id: $classId})
+    MERGE (s)-[r:APPLIED_FOR]->(c)
+    SET r.submission_id = $submissionId, r.score = $score, r.status = 'PENDING', r.applied_at = datetime()
+  `;
+  return await runCypherQuery(cypher, {
+    id: candidate.id || candidate.email,
+    name: candidate.name,
+    email: candidate.email,
+    phone: candidate.phone || "",
+    classId,
+    submissionId,
+    score: score || 0,
+  });
+}
+
+export async function getEnrolledStudentsForClass(classId: string) {
+  const cypher = `
+    MATCH (s:Student)-[:ENROLLED_IN]->(c:Class {id: $classId})
+    RETURN s.id AS id, s.name AS name, s.email AS email, s.phone AS phone, toString(s.created_at) AS created_at
+  `;
+  const records = await runCypherQuery(cypher, { classId });
+  return records.map((r) => ({
+    id: r.get("id"),
+    name: r.get("name"),
+    email: r.get("email"),
+    phone: r.get("phone"),
+    created_at: r.get("created_at"),
   }));
 }
 

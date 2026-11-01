@@ -240,12 +240,11 @@ export async function POST(req: Request) {
       .from("submissions")
       .update({
         status: "GRADED",
-        score: finalScoreVal,
-        final_score: rawScoreFormatted,
-        ai_score: finalScoreVal,
-        ai_feedback: `Hoàn thành chấm bài! Điểm trắc nghiệm & điền từ: ${rawScoreFormatted} câu đúng. Phản hồi AI chi tiết bên dưới.`,
-        ai_evaluation_details: evaluationSummary,
-        final_evaluation_details: evaluationSummary,
+        reading_score: finalScoreVal,
+        final_score: finalScoreVal,
+        overall_band: finalScoreVal,
+        ai_feedback: evaluationSummary,
+        graded_at: new Date().toISOString(),
       })
       .eq("id", submissionId);
 

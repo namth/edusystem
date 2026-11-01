@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { queryPg } from "@/lib/db-pg";
 import { hashPassword } from "@/lib/auth";
 import { syncStudentEnrolledInClass, syncTeacherManagesClass } from "@/lib/neo4j";
+import { IdGenerator } from "@/lib/id-generator";
 
 export async function POST(req: Request) {
   try {
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
     const phoneToUse = (phone?.trim() || (roleToUse === "TEACHER" ? "0912345679" : "0912345678")).slice(0, 50);
     const targetBandToUse = (targetBand?.trim() || (roleToUse === "TEACHER" ? "M.A TESOL" : "IELTS 6.5")).slice(0, 100);
 
-    const newUserId = `usr_${roleToUse.toLowerCase()}_${Date.now().toString().slice(-6)}_${Math.random().toString(36).slice(2, 7)}`;
+    const newUserId = IdGenerator.user(roleToUse);
 
     // 1. Direct PostgreSQL Insert into public.users table with salted scrypt password hash
     try {

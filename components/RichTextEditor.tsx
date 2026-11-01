@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { uploadMediaFile } from "@/lib/upload-media";
 import "react-quill-new/dist/quill.snow.css";
 import "quill-better-table/dist/quill-better-table.css";
 
@@ -147,6 +148,24 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
               ["clean"],
             ],
             handlers: {
+              // Upload to the server media folder instead of Quill's default base64 embed
+              image: function () {
+                const input = document.createElement("input");
+                input.type = "file";
+                input.accept = "image/*";
+                input.onchange = async () => {
+                  const file = input.files?.[0];
+                  if (!file) return;
+                  try {
+                    const url = await uploadMediaFile(file, "image");
+                    const range = quill.getSelection(true);
+                    quill.insertEmbed(range ? range.index : quill.getLength(), "image", url, "user");
+                  } catch (err: any) {
+                    alert("Không tải được ảnh lên: " + err.message);
+                  }
+                };
+                input.click();
+              },
               "insert-table": function () {
                 const tableModule = quill.getModule("better-table") as any;
                 if (tableModule && typeof tableModule.insertTable === "function") {

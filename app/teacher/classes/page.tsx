@@ -5,6 +5,7 @@ import TeacherLayout from "@/components/TeacherLayout";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { IdGenerator } from "@/lib/id-generator";
 import {
   PlusCircle,
   Users,
@@ -18,7 +19,15 @@ import {
   Edit3,
   Trash2,
   Layers,
+  GraduationCap,
 } from "lucide-react";
+
+interface CourseItem {
+  id: string;
+  title: string;
+  description?: string;
+  curriculum?: any[];
+}
 
 interface ClassRoom {
   id: string;
@@ -30,6 +39,10 @@ interface ClassRoom {
   status: "ACTIVE" | "COMPLETED" | "UPCOMING";
   description?: string;
   student_count?: number;
+  course_id?: string | null;
+  course_title?: string | null;
+  course_description?: string | null;
+  curriculum_count?: number;
 }
 
 // Helpers for encoding status in schedule string without schema errors
@@ -50,6 +63,7 @@ function parseScheduleAndStatus(fullSchedule?: string): { schedule: string; stat
 export default function TeacherClassesPage() {
   const { user } = useAuth();
   const [classes, setClasses] = useState<ClassRoom[]>([]);
+  const [availableCourses, setAvailableCourses] = useState<CourseItem[]>([]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -61,6 +75,7 @@ export default function TeacherClassesPage() {
   const [className, setClassName] = useState("");
   const [schedule, setSchedule] = useState("Thứ 2 - Thứ 4 - Thứ 6 (18:00 - 20:00)");
   const [createStatus, setCreateStatus] = useState<"ACTIVE" | "COMPLETED" | "UPCOMING">("ACTIVE");
+  const [createCourseId, setCreateCourseId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Edit Modal State
@@ -71,6 +86,7 @@ export default function TeacherClassesPage() {
   const [editSchedule, setEditSchedule] = useState("");
   const [editMaxSlots, setEditMaxSlots] = useState(30);
   const [editStatus, setEditStatus] = useState<"ACTIVE" | "COMPLETED" | "UPCOMING">("ACTIVE");
+  const [editCourseId, setEditCourseId] = useState("");
   const [isEditingSubmitting, setIsEditingSubmitting] = useState(false);
 
   const fetchClasses = async () => {
@@ -98,8 +114,47 @@ export default function TeacherClassesPage() {
         });
       }
 
+      // 3. Fetch Courses / Roadmaps
+      let coursesList: CourseItem[] = [];
+      const { data: crsData } = await supabase.from("courses").select("*");
+      if (crsData && Array.isArray(crsData) && crsData.length > 0) {
+        coursesList = crsData.map((c: any) => ({
+          id: c.id,
+          title: c.title,
+          description: c.description || "",
+          curriculum: c.curriculum || [],
+        }));
+      } else {
+        const res = await fetch("/api/teacher/courses").catch(() => null);
+        if (res && res.ok) {
+          const json = await res.json().catch(() => null);
+          if (json && Array.isArray(json.courses)) {
+            coursesList = json.courses;
+          }
+        }
+      }
+      setAvailableCourses(coursesList);
+
+      const courseMap: Record<string, CourseItem> = {};
+      coursesList.forEach((c) => {
+        courseMap[c.id] = c;
+      });
+
       const formatted: ClassRoom[] = (clsData || []).map((row: any) => {
         const { schedule: cleanSched, status: parsedStatus } = parseScheduleAndStatus(row.schedule);
+        const boundCourse = row.course_id ? courseMap[row.course_id] : null;
+
+        let curriculumCount = 0;
+        if (boundCourse) {
+          if (Array.isArray(boundCourse.curriculum)) {
+            curriculumCount = boundCourse.curriculum.length;
+          } else if (typeof boundCourse.curriculum === "string") {
+            try {
+              curriculumCount = JSON.parse(boundCourse.curriculum || "[]").length;
+            } catch (e) {}
+          }
+        }
+
         return {
           id: row.id,
           name: row.name,
@@ -110,6 +165,10 @@ export default function TeacherClassesPage() {
           status: parsedStatus,
           description: row.description || "Lớp luyện thi IELTS chuyên sâu target 7.0+, bổ trợ từ vựng & ngữ pháp.",
           student_count: classHeadcountMap[row.id] || 0,
+          course_id: row.course_id || null,
+          course_title: boundCourse ? boundCourse.title : null,
+          course_description: boundCourse ? boundCourse.description : null,
+          curriculum_count: curriculumCount,
         };
       });
 
@@ -133,7 +192,7 @@ export default function TeacherClassesPage() {
 
     setIsSubmitting(true);
     try {
-      const classId = `cls_${Date.now().toString().slice(-3)}`;
+      const classId = IdGenerator.class();
       const code = `IELTS${Math.floor(1000 + Math.random() * 9000)}`;
       const finalSchedule = encodeScheduleWithStatus(schedule.trim() || "Thứ 2 - Thứ 4 (18:00 - 20:00)", createStatus);
 
@@ -145,6 +204,7 @@ export default function TeacherClassesPage() {
           teacher_id: user.id,
           max_slots: 30,
           schedule: finalSchedule,
+          course_id: createCourseId.trim() || null,
         },
       ]);
 
@@ -163,6 +223,7 @@ export default function TeacherClassesPage() {
       }
 
       setClassName("");
+      setCreateCourseId("");
       setShowCreateModal(false);
       fetchClasses();
     } catch (err) {
@@ -179,6 +240,7 @@ export default function TeacherClassesPage() {
     setEditSchedule(cls.schedule);
     setEditMaxSlots(cls.max_slots);
     setEditStatus(cls.status);
+    setEditCourseId(cls.course_id || "");
     setShowEditModal(true);
   };
 
@@ -197,6 +259,7 @@ export default function TeacherClassesPage() {
           code: editCode.trim(),
           schedule: finalSchedule,
           max_slots: Number(editMaxSlots) || 30,
+          course_id: editCourseId.trim() || null,
         })
         .eq("id", editingClass.id);
 
@@ -334,12 +397,49 @@ export default function TeacherClassesPage() {
                     {cls.name}
                   </h3>
 
+                  {/* Learning Path / Roadmap Information */}
+                  <div className="p-3 bg-[#fff8f5] rounded-2xl border border-[#d8c2b6]/60 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#6d3807] flex items-center gap-1.5">
+                        <GraduationCap className="w-3.5 h-3.5 text-[#6d3807]" />
+                        Lộ trình học:
+                      </span>
+                      {cls.course_title ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          Đã liên kết
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                          Chưa liên kết
+                        </span>
+                      )}
+                    </div>
+                    {cls.course_title ? (
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-bold text-[#211a16] line-clamp-1">
+                          {cls.course_title}
+                        </p>
+                        <p className="text-[11px] text-[#857469]">
+                          {cls.curriculum_count !== undefined && cls.curriculum_count > 0
+                            ? `${cls.curriculum_count} bài học & đề thi chuẩn hóa`
+                            : cls.course_description || "Lộ trình học theo giáo trình trung tâm"}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#857469] italic">
+                        Chưa gán lộ trình (Chọn trong chi tiết lớp hoặc nút sửa)
+                      </p>
+                    )}
+                  </div>
+
                   <div className="flex justify-between items-center text-xs text-[#52443a]">
                     <span className="flex items-center">
                       <Users className="w-3.5 h-3.5 mr-1 text-[#6d3807]" />
                       <strong>{cls.student_count}</strong> / {cls.max_slots} Học viên
                     </span>
-                    <span className="text-[11px] font-mono text-[#857469]">ID: {cls.id}</span>
+                    <span className="text-[11px] text-[#857469] font-medium">
+                      Sức chứa: {cls.max_slots} học viên
+                    </span>
                   </div>
 
                   <div className="pt-2 border-t border-[#d8c2b6]/30 text-xs text-[#6d3807] font-medium flex items-center">
@@ -418,6 +518,27 @@ export default function TeacherClassesPage() {
                     onChange={(e) => setClassName(e.target.value)}
                     className="w-full p-3 bg-[#fff8f5] border border-[#d8c2b6] rounded-xl text-xs font-bold focus:outline-none focus:border-[#6d3807]"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#6d3807] mb-1">
+                    Lộ Trình Học Tập (Khóa Học)
+                  </label>
+                  <select
+                    value={createCourseId}
+                    onChange={(e) => setCreateCourseId(e.target.value)}
+                    className="w-full p-3 bg-[#fff8f5] border border-[#d8c2b6] rounded-xl text-xs font-bold focus:outline-none focus:border-[#6d3807]"
+                  >
+                    <option value="">-- Chưa gán lộ trình (Thiết lập sau) --</option>
+                    {availableCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        📚 {c.title}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#857469] mt-1">
+                    Gán lộ trình giúp học viên trong lớp tự động tiếp cận các bài học và đề thi theo khung chuẩn.
+                  </p>
                 </div>
 
                 <div>
@@ -527,6 +648,27 @@ export default function TeacherClassesPage() {
                       className="w-full p-3 bg-[#fff8f5] border border-[#d8c2b6] rounded-xl text-xs font-bold focus:outline-none focus:border-[#6d3807]"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#6d3807] mb-1">
+                    Lộ Trình Học Tập (Khóa Học)
+                  </label>
+                  <select
+                    value={editCourseId}
+                    onChange={(e) => setEditCourseId(e.target.value)}
+                    className="w-full p-3 bg-[#fff8f5] border border-[#d8c2b6] rounded-xl text-xs font-bold focus:outline-none focus:border-[#6d3807]"
+                  >
+                    <option value="">-- Chưa gán lộ trình (Chưa liên kết khóa học) --</option>
+                    {availableCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        📚 {c.title}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#857469] mt-1">
+                    Thay đổi lộ trình sẽ cập nhật toàn bộ bài học và đề thi của lớp.
+                  </p>
                 </div>
 
                 <div>

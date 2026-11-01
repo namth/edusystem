@@ -42,16 +42,44 @@
   }
 }
 
-*, ::before, ::after {
-  font-family: var(--font-lexend), system-ui, sans-serif !important;
+body, input, button, select, textarea {
+  font-family: 'Inter', var(--font-lexend), system-ui, sans-serif;
 }
 
-body, h1, h2, h3, h4, h5, h6, input, button, select, textarea {
-  font-family: var(--font-lexend), system-ui, sans-serif !important;
+h1, h2, h3, h4, h5, h6, .font-headline {
+  font-family: 'Be Vietnam Pro', var(--font-lexend), system-ui, sans-serif;
 }
 
-.font-sans, .font-headline, .font-body, .font-mono, [class*="font-mono"] {
-  font-family: var(--font-lexend), system-ui, sans-serif !important;
+.font-mono, [class*="font-mono"], .tabular-nums {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-feature-settings: "tnum";
+  font-variant-numeric: tabular-nums;
+}
+
+/* Audio Player Waveform Animation */
+@keyframes waveform {
+  0%, 100% {
+    height: 4px;
+  }
+  50% {
+    height: 20px;
+  }
+}
+
+.animate-waveform-1 {
+  animation: waveform 1s ease-in-out infinite;
+}
+.animate-waveform-2 {
+  animation: waveform 0.8s ease-in-out infinite 0.2s;
+}
+.animate-waveform-3 {
+  animation: waveform 1.2s ease-in-out infinite 0.4s;
+}
+.animate-waveform-4 {
+  animation: waveform 0.9s ease-in-out infinite 0.1s;
+}
+.animate-waveform-5 {
+  animation: waveform 1.1s ease-in-out infinite 0.3s;
 }
 
 .academic-grid {

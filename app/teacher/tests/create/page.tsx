@@ -6,9 +6,12 @@ import { useAuth } from "@/context/AuthContext";
 import TeacherLayout from "@/components/TeacherLayout";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { uploadMediaFile } from "@/lib/upload-media";
 import { INITIAL_COURSES } from "@/lib/mock-data";
 import RichTextEditor from "@/components/RichTextEditor";
+import AiExamIngestionStudio from "@/components/teacher/AiExamIngestionStudio";
 import { getMediaStimulusInfo, buildStandardQuestionContent, parseSentenceRewriteCue, parseFillInGaps } from "@/lib/question-content-types";
+import { IdGenerator } from "@/lib/id-generator";
 import {
   PlusCircle,
   Sparkles,
@@ -108,12 +111,68 @@ interface SentenceRewriteSubItem {
   correctAnswer: string;
 }
 
+function normalizeSubQuestionToMC(sq: any): SubQuestionMC {
+  let optA = sq.optA || sq.option_a || "";
+  let optB = sq.optB || sq.option_b || "";
+  let optC = sq.optC || sq.option_c || "";
+  let optD = sq.optD || sq.option_d || "";
+
+  if (Array.isArray(sq.options)) {
+    sq.options.forEach((o: any) => {
+      const k = String(o.key || "").trim().toUpperCase();
+      const txt = String(o.text || "").trim();
+      if (k === "A") optA = txt;
+      if (k === "B") optB = txt;
+      if (k === "C") optC = txt;
+      if (k === "D") optD = txt;
+    });
+  }
+
+  const rawAns = String(sq.correctAnswer || sq.correct_answer || "").trim();
+  let ansKey: "A" | "B" | "C" | "D" = "A";
+  if (["A", "B", "C", "D"].includes(rawAns.toUpperCase())) {
+    ansKey = rawAns.toUpperCase() as "A" | "B" | "C" | "D";
+  } else if (rawAns && rawAns === optA) {
+    ansKey = "A";
+  } else if (rawAns && rawAns === optB) {
+    ansKey = "B";
+  } else if (rawAns && rawAns === optC) {
+    ansKey = "C";
+  } else if (rawAns && rawAns === optD) {
+    ansKey = "D";
+  }
+
+  return {
+    id: sq.id || `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    subQuestionText: sq.subQuestionText || sq.text || sq.prompt || "",
+    audioSource: sq.audioSource || "NONE",
+    audioText: sq.audioText || "",
+    audioVoice: sq.audioVoice || sq.audioGender || "Female",
+    audioUrl: sq.audioUrl || sq.audio_url || undefined,
+    optA,
+    optB,
+    optC,
+    optD,
+    correctAnswer: ansKey,
+  };
+}
+
 function TeacherTestCreatorInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user } = useAuth();
-  const editId = searchParams.get("editId");
+  const editId = searchParams.get("editId") || searchParams.get("id");
+  const tabParam = searchParams.get("tab");
+  const modeParam = searchParams.get("mode");
+  const sourceParam = searchParams.get("source");
+  const courseIdParam = searchParams.get("courseId");
+  const unitIdParam = searchParams.get("unitId");
   const [isLoadingEditData, setIsLoadingEditData] = useState(false);
+  const [creationMode, setCreationMode] = useState<"manual" | "ai-ingest">(
+    !editId && (tabParam === "ai-ingest" || modeParam === "upload" || sourceParam === "course")
+      ? "ai-ingest"
+      : "manual"
+  );
 
   // Global Exam Fields
   const [testTitle, setTestTitle] = useState("");
@@ -680,29 +739,12 @@ function TeacherTestCreatorInner() {
     if (!file) return;
 
     try {
-      const fileExt = file.name.split(".").pop() || "mp3";
-      const fileName = `audio_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.${fileExt}`;
-      const { data, error } = await supabase.storage.from("audio-assets").upload(fileName, file, {
-        cacheControl: "3600",
-        upsert: true,
-      });
-
-      if (!error && data) {
-        const { data: publicData } = supabase.storage.from("audio-assets").getPublicUrl(fileName);
-        if (publicData?.publicUrl) {
-          setter(publicData.publicUrl);
-          return;
-        }
-      }
-    } catch (err) {
-      console.warn("Storage upload fallback to Base64:", err);
+      setter(await uploadMediaFile(file, "audio"));
+    } catch (err: any) {
+      alert("Không tải được file âm thanh lên: " + err.message);
+    } finally {
+      e.target.value = "";
     }
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      if (evt.target?.result) setter(evt.target.result as string);
-    };
-    reader.readAsDataURL(file);
   };
 
   // Parentheses Parser Helper
@@ -1241,7 +1283,16 @@ function TeacherTestCreatorInner() {
     }
 
     setEditingQuestionId(q.id);
-    setSkillType(q.skill);
+
+    // Map skill to supported standard SkillType
+    let targetSkill: SkillType = "Reading";
+    const rawSkillLower = String(q.skill || "").toLowerCase();
+    if (rawSkillLower.includes("listen")) targetSkill = "Listening";
+    else if (rawSkillLower.includes("speak")) targetSkill = "Speaking";
+    else if (rawSkillLower.includes("write")) targetSkill = "Writing";
+    else targetSkill = "Reading";
+
+    setSkillType(targetSkill);
     setStimulusType(derivedType);
     setStimulusText(sText);
     setStimulusAudioText(q.stimulusAudioText || "");
@@ -1273,11 +1324,38 @@ function TeacherTestCreatorInner() {
       }
     }
 
-    if (q.skill === "Reading") {
-      setReadingCategory(q.category);
-      if (q.category === "READING_MC") setMcSubQuestions(q.subQuestions || q.sub_questions || []);
-      if (q.category === "READING_FILL_IN") {
-        const pText = q.passage || (q.content && q.content.passage) || "";
+    // Helper to get normalized MC sub-questions
+    const extractMcSubs = () => {
+      const raw = q.subQuestions || q.sub_questions || (q.content && q.content.sub_questions) || [];
+      if (Array.isArray(raw) && raw.length > 0) {
+        return raw.map(normalizeSubQuestionToMC);
+      }
+      // Single question fallback (e.g. from single-question ingestion)
+      if (q.options || (q.content && q.content.options)) {
+        return [normalizeSubQuestionToMC({
+          id: `sub_${q.id || Date.now()}`,
+          text: q.prompt || q.questionTitle || "",
+          options: q.options || q.content?.options,
+          correct_answer: q.correct_answer || q.content?.correct_answer,
+        })];
+      }
+      return [];
+    };
+
+    if (targetSkill === "Reading") {
+      let cat: ReadingQType = "READING_MC";
+      if (q.category === "READING_FILL_IN" || q.category === "READING_FILL_IN_BLANK") cat = "READING_FILL_IN";
+      else if (q.category === "READING_ORDERING") cat = "READING_ORDERING";
+      else if (q.category === "READING_MATCHING") cat = "READING_MATCHING";
+      else if (q.category === "READING_FLASHCARD_SET") cat = "READING_FLASHCARD_SET";
+      else cat = "READING_MC";
+
+      setReadingCategory(cat);
+      if (cat === "READING_MC") {
+        setMcSubQuestions(extractMcSubs());
+      }
+      if (cat === "READING_FILL_IN") {
+        const pText = q.passage || (q.content && q.content.passage) || sText || "";
         setParenthesesRawText(pText);
         const subType = q.fillInSubtype || q.fill_subtype || (q.content && q.content.fill_subtype) || "OPTION_BANK";
         setFillInSubtype(subType);
@@ -1297,14 +1375,22 @@ function TeacherTestCreatorInner() {
         }
         setGapDistractorInputs(distMap);
       }
-      if (q.category === "READING_ORDERING") setOrderingRawText(q.items?.join(". ") || q.correct_text || "");
-      if (q.category === "READING_MATCHING") setMatchingPairs(q.pairs || []);
-      if (q.category === "READING_FLASHCARD_SET") setFlashcardsList(fcList);
-    } else if (q.skill === "Listening") {
-      setListeningCategory(q.category);
-      if (q.category === "LISTENING_MC") setMcSubQuestions(q.subQuestions || q.sub_questions || []);
-      if (q.category === "LISTENING_FILL_IN") {
-        const pText = q.passage || (q.content && q.content.passage) || "";
+      if (cat === "READING_ORDERING") setOrderingRawText(q.items?.join(". ") || q.correct_text || "");
+      if (cat === "READING_MATCHING") setMatchingPairs(q.pairs || []);
+      if (cat === "READING_FLASHCARD_SET") setFlashcardsList(fcList);
+    } else if (targetSkill === "Listening") {
+      let cat: ListeningQType = "LISTENING_MC";
+      if (q.category === "LISTENING_FILL_IN") cat = "LISTENING_FILL_IN";
+      else if (q.category === "LISTENING_ORDERING") cat = "LISTENING_ORDERING";
+      else if (q.category === "LISTENING_MATCHING") cat = "LISTENING_MATCHING";
+      else cat = "LISTENING_MC";
+
+      setListeningCategory(cat);
+      if (cat === "LISTENING_MC") {
+        setMcSubQuestions(extractMcSubs());
+      }
+      if (cat === "LISTENING_FILL_IN") {
+        const pText = q.passage || (q.content && q.content.passage) || sText || "";
         setParenthesesRawText(pText);
         const subType = q.fillInSubtype || q.fill_subtype || (q.content && q.content.fill_subtype) || "OPTION_BANK";
         setFillInSubtype(subType);
@@ -1324,13 +1410,20 @@ function TeacherTestCreatorInner() {
         }
         setGapDistractorInputs(distMap);
       }
-    } else if (q.skill === "Writing") {
-      setWritingCategory(q.category);
-      if (q.category === "WRITING_ESSAY") setEssayPromptText(q.prompt || "");
-      if (q.category === "WRITING_FREE_TYPING_BLANKS") setParenthesesRawText(q.passage || "");
-      if (q.category === "WRITING_FLASHCARD_SET") setFlashcardsList(fcList);
-      if (q.category === "WRITING_SHORT_ANSWER") setShortAnswersList(q.subQuestions || q.sub_questions || []);
-      if (q.category === "WRITING_SENTENCE_REWRITE") {
+    } else if (targetSkill === "Writing") {
+      let cat: WritingQType = "WRITING_ESSAY";
+      if (q.category === "WRITING_FREE_TYPING_BLANKS") cat = "WRITING_FREE_TYPING_BLANKS";
+      else if (q.category === "WRITING_FLASHCARD_SET") cat = "WRITING_FLASHCARD_SET";
+      else if (q.category === "WRITING_SHORT_ANSWER") cat = "WRITING_SHORT_ANSWER";
+      else if (q.category === "WRITING_SENTENCE_REWRITE") cat = "WRITING_SENTENCE_REWRITE";
+      else cat = "WRITING_ESSAY";
+
+      setWritingCategory(cat);
+      if (cat === "WRITING_ESSAY") setEssayPromptText(q.prompt || "");
+      if (cat === "WRITING_FREE_TYPING_BLANKS") setParenthesesRawText(q.passage || "");
+      if (cat === "WRITING_FLASHCARD_SET") setFlashcardsList(fcList);
+      if (cat === "WRITING_SHORT_ANSWER") setShortAnswersList(q.subQuestions || q.sub_questions || []);
+      if (cat === "WRITING_SENTENCE_REWRITE") {
         const rawSub = q.subQuestions || q.sub_questions || (q.content && q.content.sub_questions) || [];
         let formattedSub: SentenceRewriteSubItem[] = [];
 
@@ -1358,10 +1451,12 @@ function TeacherTestCreatorInner() {
 
         setRewriteSubQuestions(formattedSub);
       }
-    } else if (q.skill === "Speaking") {
-      setSpeakingCategory(q.category);
-      if (q.category === "SPEAKING_TOPIC_PROMPT") setSpeakingCuePrompt(q.prompt || "");
-      if (q.category === "SPEAKING_READ_ALOUD") setReadAloudPassage(q.passage || "");
+    } else if (targetSkill === "Speaking") {
+      let cat: SpeakingQType = "SPEAKING_TOPIC_PROMPT";
+      if (q.category === "SPEAKING_READ_ALOUD") cat = "SPEAKING_READ_ALOUD";
+      setSpeakingCategory(cat);
+      if (cat === "SPEAKING_TOPIC_PROMPT") setSpeakingCuePrompt(q.prompt || "");
+      if (cat === "SPEAKING_READ_ALOUD") setReadAloudPassage(q.passage || "");
     }
   };
 
@@ -1439,7 +1534,7 @@ function TeacherTestCreatorInner() {
         }
       }
 
-      const testId = editId || `test_${Date.now().toString().slice(-4)}`;
+      const testId = editId || IdGenerator.exam();
       const skills = Array.from(new Set(currentQuestionsList.map((q) => q.skill)));
       const finalSkills = skills.length > 0 ? skills : [skillType];
 
@@ -1472,7 +1567,7 @@ function TeacherTestCreatorInner() {
       const qIdsArray: string[] = [];
       for (let i = 0; i < currentQuestionsList.length; i++) {
         const q = currentQuestionsList[i];
-        const qId = q.id || `q_${Date.now()}_${i}`;
+        const qId = q.id || IdGenerator.question();
         qIdsArray.push(qId);
 
         // Insert flashcards if question is a Flashcard Set
@@ -1480,7 +1575,7 @@ function TeacherTestCreatorInner() {
         const flashcardIds: string[] = [];
         if (rawFcList.length > 0) {
           for (const fc of rawFcList) {
-            const fcId = fc.id || `fc_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`;
+            const fcId = fc.id || IdGenerator.flashcard();
             flashcardIds.push(fcId);
             await supabase.from("flashcards").upsert([
               {
@@ -1578,7 +1673,6 @@ function TeacherTestCreatorInner() {
           duration_minutes: Number(duration) || 60,
           skills: finalSkills,
           question_ids: qIdsArray,
-          scoring_rubric_id: selectedRubricId || null,
           created_by: user?.id || "usr_teacher_01",
         },
       ]);
@@ -1670,42 +1764,82 @@ function TeacherTestCreatorInner() {
           </div>
         )}
 
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#d8c2b6]/40 pb-6">
-          <div>
-            <h1 className="font-headline text-3xl font-bold text-[#6d3807] tracking-tight">
-              {editId ? "Chỉnh Sửa Bộ Đề Thi" : "Soạn Bộ Đề Thi Mới"}
-            </h1>
-            <p className="text-sm text-[#52443a] mt-1">
-              Chỉnh sửa thông tin bộ đề, bài đọc/ngữ cảnh HTML phong phú, thêm/bớt và sửa trực tiếp từng câu hỏi trong đề.
-            </p>
-          </div>
+        {/* Creation Mode Tabs */}
+        <div className="flex items-center gap-3 border-b border-[#d8c2b6] pb-3">
+          <button
+            type="button"
+            onClick={() => setCreationMode("manual")}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+              creationMode === "manual"
+                ? "bg-[#6d3807] text-white shadow-xs"
+                : "bg-white text-[#52443a] hover:bg-[#fff1ea] border border-[#d8c2b6]"
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>Soạn Đề Thủ Công (Manual Editor)</span>
+          </button>
 
           <button
-            onClick={handleSaveTest}
-            disabled={Boolean(isSubmitting || !testTitle.trim())}
-            suppressHydrationWarning
-            className="px-5 py-2.5 bg-[#6d3807] hover:bg-[#8a4f1e] text-white text-xs font-bold rounded-xl shadow transition-all flex items-center space-x-2 font-headline disabled:opacity-50 shrink-0 cursor-pointer"
+            type="button"
+            onClick={() => setCreationMode("ai-ingest")}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+              creationMode === "ai-ingest"
+                ? "bg-[#6d3807] text-white shadow-xs"
+                : "bg-white text-[#52443a] hover:bg-[#fff1ea] border border-[#d8c2b6]"
+            }`}
           >
-            {isSubmitting ? (
-              <Loader2 className="w-4 h-4 animate-spin text-white" />
-            ) : (
-              <Save className="w-4 h-4 text-[#ffb782]" />
-            )}
-            <span>{editId ? "Cập Nhật Bộ Đề Thi" : "Lưu Bộ Đề Thi Mới"}</span>
+            <Sparkles className="w-4 h-4 text-[#ffb782]" />
+            <span>Upload đề thi / bài tập</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold uppercase">
+              Mới
+            </span>
           </button>
         </div>
 
-        {showSavedMsg && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center space-x-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-            <span className="text-xs font-bold">Đã lưu bộ đề thi mới thành công vào PostgreSQL Database!</span>
-          </div>
-        )}
+        {creationMode === "ai-ingest" ? (
+          <AiExamIngestionStudio
+            initialDestinationType={sourceParam === "course" || courseIdParam ? "curriculum" : "standalone"}
+            initialCourseId={courseIdParam || undefined}
+            initialUnitId={unitIdParam || undefined}
+          />
+        ) : (
+          <>
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#d8c2b6]/40 pb-6">
+              <div>
+                <h1 className="font-headline text-3xl font-bold text-[#6d3807] tracking-tight">
+                  {editId ? "Chỉnh Sửa Bộ Đề Thi" : "Soạn Bộ Đề Thi Mới"}
+                </h1>
+                <p className="text-sm text-[#52443a] mt-1">
+                  Chỉnh sửa thông tin bộ đề, bài đọc/ngữ cảnh HTML phong phú, thêm/bớt và sửa trực tiếp từng câu hỏi trong đề.
+                </p>
+              </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Main Question Authoring Form Pane */}
-          <div className="lg:col-span-8 space-y-6">
+              <button
+                onClick={handleSaveTest}
+                disabled={Boolean(isSubmitting || !testTitle.trim())}
+                suppressHydrationWarning
+                className="px-5 py-2.5 bg-[#6d3807] hover:bg-[#8a4f1e] text-white text-xs font-bold rounded-xl shadow transition-all flex items-center space-x-2 font-headline disabled:opacity-50 shrink-0 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                ) : (
+                  <Save className="w-4 h-4 text-[#ffb782]" />
+                )}
+                <span>{editId ? "Cập Nhật Bộ Đề Thi" : "Lưu Bộ Đề Thi Mới"}</span>
+              </button>
+            </div>
+
+            {showSavedMsg && (
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center space-x-2">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                <span className="text-xs font-bold">Đã lưu bộ đề thi mới thành công vào PostgreSQL Database!</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+              {/* Main Question Authoring Form Pane */}
+              <div className="lg:col-span-8 space-y-6">
             {/* Exam Metadata */}
             <div className="bg-[#ffffff] p-6 rounded-3xl border border-[#d8c2b6] shadow-sm space-y-4">
               <h2 className="text-base font-bold text-[#6d3807]">Thông Tin Tổng Quan Đề Thi</h2>
@@ -2909,6 +3043,8 @@ function TeacherTestCreatorInner() {
               </div>
             </div>
           )}
+          </>
+        )}
         </div>
       </TeacherLayout>
     );

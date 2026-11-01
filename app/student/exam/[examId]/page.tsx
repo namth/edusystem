@@ -6,8 +6,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { evaluateWritingSubmission, evaluateSpeakingSubmission } from "@/lib/ai-engine";
-import { getMediaStimulusInfo, parseSentenceRewriteCue } from "@/lib/question-content-types";
+import { getMediaStimulusInfo, isAudioSourceUrl, parseSentenceRewriteCue } from "@/lib/question-content-types";
 import { uploadAudioToSupabaseStorage } from "@/lib/audio-storage";
+import AcademicAudioPlayer from "@/components/AcademicAudioPlayer";
+import FloatingWordCounter from "@/components/FloatingWordCounter";
 import {
   Timer,
   ArrowLeft,
@@ -716,7 +718,7 @@ export default function ExamWorkspacePage() {
     setAudioPlayingId(null);
 
     try {
-      const url = text.startsWith("http://") || text.startsWith("https://") || text.startsWith("data:") || text.startsWith("/api/tts")
+      const url = isAudioSourceUrl(text)
         ? text
         : `/api/tts?text=${encodeURIComponent(text)}&gender=${gender}`;
       const audio = new Audio(url);
@@ -1129,34 +1131,18 @@ export default function ExamWorkspacePage() {
               }
 
               if (mediaInfo.type === "AUDIO" || currentQ.category.startsWith("LISTENING")) {
-                const audioBtnId = `stimulus_${currentQ.id}`;
-                const isLoading = audioLoadingId === audioBtnId;
-                const isPlaying = audioPlayingId === audioBtnId;
                 const targetSpeechOrUrl = mediaInfo.rawUrl || "Welcome to the IELTS test orientation.";
+                const audioSrc = isAudioSourceUrl(targetSpeechOrUrl)
+                  ? targetSpeechOrUrl
+                  : `/api/tts?text=${encodeURIComponent(targetSpeechOrUrl)}&gender=Female`;
 
                 return (
-                  <div className="p-4 rounded-2xl bg-[#fff8f5] border border-[#ffb782] space-y-2 shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#6d3807] flex items-center space-x-1.5 text-sm">
-                        <Volume2 className={`w-4.5 h-4.5 ${isPlaying ? "animate-bounce" : "text-[#6d3807]"}`} />
-                        <span>Bài Nghe Audio</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => playSpeechAudio(targetSpeechOrUrl, "Female", audioBtnId)}
-                        className="px-4 py-1.5 bg-[#6d3807] text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 hover:bg-[#8a4f1e] shadow-sm transition-all"
-                      >
-                        {isLoading ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                        ) : isPlaying ? (
-                          <Volume2 className="w-3.5 h-3.5 animate-pulse" />
-                        ) : (
-                          <Play className="w-3.5 h-3.5 fill-white" />
-                        )}
-                        <span>{isLoading ? "Đang tải..." : isPlaying ? "Đang phát..." : "Phát Bài Nghe"}</span>
-                      </button>
-                    </div>
-                  </div>
+                  <AcademicAudioPlayer
+                    key={`${currentQ.id}_${audioSrc}`}
+                    src={audioSrc}
+                    title="Bài Nghe Audio (Listening Audio)"
+                    subtitle={currentQ.prompt || "Part 1: IELTS Audio Recording"}
+                  />
                 );
               }
 
@@ -2225,15 +2211,24 @@ export default function ExamWorkspacePage() {
               {/* 6. WRITING ESSAY (WRITING_ESSAY) */}
               {/* ========================================================= */}
               {currentQ.category === "WRITING_ESSAY" && (
-                <div className="space-y-2 text-xs">
-                  <span className="text-xs font-bold text-[#6d3807] block uppercase">Soạn bài luận Task 2 (Tối thiểu 250 từ):</span>
-                  <textarea
-                    rows={10}
-                    placeholder="Nhập bài luận tiếng Anh của bạn tại đây..."
-                    value={answers[currentQ.id] || ""}
-                    onChange={(e) => handleUpdateAnswer(currentQ.id, e.target.value)}
-                    className="w-full p-4 bg-white border border-[#d8c2b6] rounded-xl text-xs leading-relaxed focus:outline-none focus:border-[#6d3807]"
-                  />
+                <div className="space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#6d3807] block uppercase">Soạn bài luận Task 2 (Tối thiểu 250 từ):</span>
+                    <FloatingWordCounter
+                      text={answers[currentQ.id] || ""}
+                      minWords={250}
+                      variant="inline"
+                    />
+                  </div>
+                  <div className="relative">
+                    <textarea
+                      rows={12}
+                      placeholder="Start typing your essay here (Nhập bài luận tiếng Anh của bạn tại đây)..."
+                      value={answers[currentQ.id] || ""}
+                      onChange={(e) => handleUpdateAnswer(currentQ.id, e.target.value)}
+                      className="w-full p-5 bg-white border border-[#d8c2b6] rounded-2xl text-sm leading-relaxed focus:outline-none focus:border-[#6d3807] focus:ring-2 focus:ring-[#6d3807]/10 transition-all font-sans text-[#211a16] shadow-2xs"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -2346,6 +2341,9 @@ export default function ExamWorkspacePage() {
                               }}
                               className="w-full p-3.5 bg-white border border-[#d8c2b6] rounded-xl text-xs text-[#211a16] font-medium leading-relaxed focus:outline-none focus:border-[#6d3807] focus:ring-2 focus:ring-[#ffb782]/40 shadow-inner"
                             />
+                            <div className="flex justify-end pt-1">
+                              <FloatingWordCounter text={currentVal} variant="inline" />
+                            </div>
                           </div>
                         );
                       })}

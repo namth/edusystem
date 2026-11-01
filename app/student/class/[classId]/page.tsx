@@ -89,41 +89,71 @@ export default function StudentClassDetailPage() {
           });
         }
 
-        // 2. Fetch Class Assignments from `class_assignments`
-        const { data: assignRows } = await supabase
-          .from("class_assignments")
-          .select("*")
-          .eq("class_id", classId);
-
-        // Fetch Exam Details for assigned exams
-        const { data: allExams } = await supabase
-          .from("exams")
-          .select("*")
-          .order("created_at", { ascending: false });
-
+        // 2. Fetch Class Details & Curriculum from API
+        let assignRows: any[] = [];
+        let allExams: any[] = [];
         const examsMap: Record<string, any> = {};
-        (allExams || []).forEach((e: any) => {
-          examsMap[e.id] = e;
-        });
 
-        if (assignRows && assignRows.length > 0) {
-          const list: AssignedExam[] = assignRows.map((a: any) => {
-            const ex = examsMap[a.exam_id] || {};
-            const dueDate = a.due_date ? new Date(a.due_date) : null;
-            const isOverdue = dueDate ? dueDate.getTime() < Date.now() : false;
-            return {
-              id: a.exam_id,
-              assignment_id: a.id,
-              exam_id: a.exam_id,
-              title: ex.title || "Bài Thi Được Giao",
-              duration_minutes: ex.duration_minutes || 60,
-              skills: ex.skills || ["Reading", "Writing", "Speaking"],
-              due_date: a.due_date ? new Date(a.due_date).toLocaleDateString("vi-VN") : "Hạn linh hoạt",
-              max_attempts: a.max_attempts || 1,
-              isOverdue,
-            };
+        try {
+          const { data: exData } = await supabase
+            .from("exams")
+            .select("*")
+            .order("created_at", { ascending: false });
+          allExams = exData || [];
+          allExams.forEach((e: any) => {
+            examsMap[e.id] = e;
           });
-          setAssignedExams(list);
+
+          const res = await fetch(`/api/teacher/classes?classId=${classId}`);
+          const json = await res.json().catch(() => ({ success: false }));
+          if (json.success && Array.isArray(json.curriculumItems)) {
+            const unlockedMap: Record<string, any> = {};
+            if (Array.isArray(json.class?.unlocked_progress)) {
+              json.class.unlocked_progress.forEach((p: any) => {
+                unlockedMap[p.curriculum_item_id] = p;
+              });
+            }
+
+            const getAllExamsFromTree = (nodes: any[]): any[] => {
+              let list: any[] = [];
+              (nodes || []).forEach((item: any) => {
+                const isExam = item.type === "EXAM" || (item.type !== "LESSON" && item.type !== "UNIT" && !!item.exam_id);
+                if (isExam) {
+                  list.push(item);
+                }
+                if (Array.isArray(item.children)) {
+                  list = list.concat(getAllExamsFromTree(item.children));
+                }
+              });
+              return list;
+            };
+
+            const examNodes = getAllExamsFromTree(json.curriculumItems);
+
+            assignRows = examNodes.map((item: any) => {
+              const ex = examsMap[item.exam_id || item.id] || {};
+              const prog = unlockedMap[item.id] || {};
+              const dueDate = prog.due_date ? new Date(prog.due_date) : null;
+              const isOverdue = dueDate ? dueDate.getTime() < Date.now() : false;
+              return {
+                id: item.exam_id || item.id,
+                assignment_id: `asg_${item.id}`,
+                exam_id: item.exam_id || item.id,
+                title: item.title || ex.title || "Bài Thi Được Giao",
+                duration_minutes: ex.duration_minutes || 60,
+                skills: ex.skills || ["Reading", "Writing", "Speaking"],
+                due_date: prog.due_date ? new Date(prog.due_date).toLocaleDateString("vi-VN") : "Hạn linh hoạt",
+                max_attempts: 1,
+                isOverdue,
+              };
+            });
+          }
+        } catch (e) {
+          console.error("Fetch student class curriculum error:", e);
+        }
+
+        if (assignRows.length > 0) {
+          setAssignedExams(assignRows);
         } else {
           // Fallback starter assignments
           setAssignedExams([

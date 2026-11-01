@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EduSystem Storybook Studio (HTML Standalone)</title>
+  <!-- Tailwind CSS CDN for instant, zero-build rendering -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              primary: '#6d3807',
+              primaryHover: '#5a2d04',
+              secondary: '#004d5e',
+              surface: '#fff8f5',
+              surfaceDim: '#f8f7f6',
+              border: '#d8c2b6',
+              text: '#211a16',
+              muted: '#52443a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Tabular numbers for clean data presentation */
+    .font-mono-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "JetBrains Mono", monospace;
+      font-feature-settings: "tnum";
+    }
+    /* Strictly force white radio button background */
+    input[type="radio"] {
+      color-scheme: light;
+      background-color: #ffffff !important;
+      accent-color: #6d3807;
+      border-color: #d8c2b6;
+    }
+    input, select, textarea {
+      color-scheme: light;
+    }
+    /* Smooth transition for right-edge dock */
+    .dock-transition {
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    /* Tooltip styling */
+    .has-tooltip {
+      position: relative;
+    }
+    .tooltip-content {
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.15s ease-in-out;
+      position: absolute;
+      right: calc(100% + 10px);
+      top: 50%;
+      transform: translateY(-50%);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .has-tooltip:hover .tooltip-content {
+      visibility: visible;
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="bg-[#f8f7f6] text-[#211a16] antialiased font-sans min-h-screen flex flex-col">
+
+  <!-- ========================================== -->
+  <!-- 1. MASTER SHELL (Teacher Layout Header & Sidebar) -->
+  <!-- ========================================== -->
+  <div class="flex-1 flex overflow-hidden">
+    
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white border-r border-[#d8c2b6] flex flex-col shrink-0 hidden lg:flex">
+      <!-- App Brand -->
+      <div class="p-5 border-b border-[#d8c2b6] flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-[#6d3807] flex items-center justify-center text-white shadow-xs font-bold text-lg">
+            E
+          </div>
+          <div>
+            <h1 class="font-bold text-sm tracking-tight text-[#211a16]">EduSystem</h1>
+            <p class="text-[11px] font-medium text-[#6d3807] flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span> Cổng Giáo Viên
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="p-3 space-y-1 text-sm font-medium flex-1">
+        <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-xl text-[#52443a] hover:bg-[#fff1ea] transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Tổng quan
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-xl text-[#52443a] hover:bg-[#fff1ea] transition">
+          <i data-lucide="book-open" class="w-4 h-4"></i> Khóa học & Lộ trình
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-xl text-[#52443a] hover:bg-[#fff1ea] transition">
+          <i data-lucide="users" class="w-4 h-4"></i> Lớp học & Học viên
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-xl bg-[#6d3807] text-white font-semibold shadow-xs">
+          <i data-lucide="file-check-2" class="w-4 h-4"></i> Kho đề & AI Ingestion
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-xl text-[#52443a] hover:bg-[#fff1ea] transition">
+          <i data-lucide="credit-card" class="w-4 h-4"></i> Nạp Slot học viên
+        </a>
+      </nav>
+
+      <!-- Storybook Catalog Switcher Box in Sidebar -->
+      <div class="p-3 m-3 bg-[#fff1ea] border border-[#d8c2b6] rounded-xl text-xs space-y-1.5">
+        <div class="flex items-center gap-1.5 font-bold text-[#6d3807]">
+          <i data-lucide="palette" class="w-3.5 h-3.5"></i> Storybook Catalog
+        </div>
+        <p class="text-[#52443a] text-[11px]">Đang xem màn hình:</p>
+        <div class="font-semibold text-[#211a16] bg-white p-2 rounded-lg border border-[#d8c2b6] flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded bg-[#6d3807] text-white text-[10px] font-mono">SCR-16</span>
+          <span class="truncate">AI Exam Ingestion</span>
+        </div>
+      </div>
+
+      <!-- User Profile Card -->
+      <div class="p-3 border-t border-[#d8c2b6] flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-[#f8f7f6] border border-[#d8c2b6] flex items-center justify-center font-bold text-xs text-[#6d3807]">
+            GV
+          </div>
+          <div class="text-xs">
+            <p class="font-bold text-[#211a16]">Cô Mai Anh</p>
+            <p class="text-[#52443a] text-[11px]">IELTS Teacher</p>
+          </div>
+        </div>
+        <button class="text-[#52443a] hover:text-[#6d3807] p-1.5 rounded-lg hover:bg-[#f8f7f6]">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Flow -->
+    <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      
+      <!-- TopBar -->
+      <header class="h-16 bg-white border-b border-[#d8c2b6] px-6 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2 text-xs text-[#52443a]">
+            <span>Tests</span>
+            <span>/</span>
+            <span class="text-[#211a16] font-semibold">AI Exam & Curriculum Ingestion Studio</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-md bg-[#fff1ea] text-[#6d3807] font-mono text-[11px] font-bold border border-[#d8c2b6]">
+            SCR-16
+          </span>
+        </div>
+
+        <!-- Right utility info -->
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Storybook HTML Standalone
+          </span>
+        </div>
+      </header>
+
+      <!-- Viewport Canvas -->
+      <main class="p-6 max-w-6xl w-full mx-auto space-y-6">
+
+        <!-- ======================================================== -->
+        <!-- STATE 1: EMPTY STATE (Dropzone Rỗng) -->
+        <!-- ======================================================== -->
+        <div id="state-empty" class="state-container space-y-6 hidden">
+          <!-- Page Header -->
+          <div class="bg-white border border-[#d8c2b6] rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-xl font-bold tracking-tight text-[#211a16]">AI Exam & Curriculum Ingestion Studio</h2>
+                <span class="px-2 py-0.5 rounded-full bg-[#f8f7f6] text-[#52443a] text-xs font-mono border border-[#d8c2b6]">Dual-Engine Vision</span>
+              </div>
+              <p class="text-sm text-[#52443a] mt-1">
+                Tự động trích xuất đề thi, câu hỏi trắc nghiệm, điền từ và bài đọc từ file DOCX, PDF hoặc Ảnh chụp qua Gemini Multimodal AI.
+              </p>
+            </div>
+          </div>
+
+          <!-- Empty Dropzone -->
+          <div class="border-2 border-dashed border-[#d8c2b6] hover:border-[#6d3807] bg-white rounded-2xl p-12 text-center transition cursor-pointer group shadow-xs">
+            <div class="w-16 h-16 rounded-2xl bg-[#fff1ea] text-[#6d3807] flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition">
+              <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-base font-bold text-[#211a16] mb-1">
+              Kéo và thả tệp đề thi vào đây, hoặc <span class="text-[#6d3807] underline">chọn từ máy tính</span>
+            </h3>
+            <p class="text-xs text-[#52443a] max-w-md mx-auto mb-6">
+              Hỗ trợ định dạng .docx (Microsoft Word), .pdf (Tài liệu hoặc file scan), .png, .jpg (Ảnh chụp đề thi thực tế). Tối đa 15MB.
+            </p>
+            
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <span class="px-3 py-1 rounded-lg bg-[#f8f7f6] border border-[#d8c2b6] text-xs font-mono text-[#52443a] flex items-center gap-1.5">
+                <i data-lucide="file-text" class="w-3.5 h-3.5 text-blue-600"></i> DOCX Native
+              </span>
+              <span class="px-3 py-1 rounded-lg bg-[#f8f7f6] border border-[#d8c2b6] text-xs font-mono text-[#52443a] flex items-center gap-1.5">
+                <i data-lucide="file" class="w-3.5 h-3.5 text-rose-600"></i> PDF Text & Scanned
+              </span>
+              <span class="px-3 py-1 rounded-lg bg-[#f8f7f6] border border-[#d8c2b6] text-xs font-mono text-[#52443a] flex items-center gap-1.5">
+                <i data-lucide="image" class="w-3.5 h-3.5 text-emerald-600"></i> Vision OCR Scan
+              </span>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ======================================================== -->
+        <!-- STATE 2: LOADING STATE (Đang Xử Lý & Stepper) -->
+        <!-- ======================================================== -->
+        <div id="state-loading" class="state-container space-y-6 hidden">
+          <div class="bg-white border border-[#d8c2b6] rounded-2xl p-8 shadow-xs text-center space-y-6">
+            
+            <!-- Non-bouncing smooth spinner (Standing still as requested) -->
+            <div class="flex justify-center">
+              <div class="relative w-16 h-16">
+                <!-- Static background ring -->
+                <div class="w-16 h-16 rounded-full border-4 border-[#fff1ea]"></div>
+                <!-- Smooth spinning border without bouncing -->
+                <div class="absolute inset-0 w-16 h-16 rounded-full border-4 border-transparent border-t-[#6d3807] animate-spin"></div>
+                <div class="absolute inset-0 flex items-center justify-center text-[#6d3807]">
+                  <i data-lucide="sparkles" class="w-6 h-6"></i>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="text-lg font-bold text-[#211a16]">Đang phân tích cấu trúc đề thi qua Gemini 2.5 Flash...</h3>
+              <p class="text-xs text-[#52443a] mt-1">Quá trình bóc tách và phân loại câu hỏi thường diễn ra trong 5 - 12 giây.</p>
+            </div>
+
+            <!-- Stepper 4 stages -->
+            <div class="max-w-2xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-3 text-left">
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div class="flex items-center gap-2 text-emerald-700 font-bold text-xs">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i> 1. Tải tệp lên
+                </div>
+                <p class="text-[11px] text-emerald-600 mt-1">Hoàn thành (2.4 MB)</p>
+              </div>
+
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div class="flex items-center gap-2 text-emerald-700 font-bold text-xs">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i> 2. Đọc OCR & Text
+                </div>
+                <p class="text-[11px] text-emerald-600 mt-1">Đã trích xuất 14 trang</p>
+              </div>
+
+              <div class="p-3 rounded-xl bg-[#fff1ea] border border-[#6d3807]">
+                <div class="flex items-center gap-2 text-[#6d3807] font-bold text-xs">
+                  <span class="w-2 h-2 rounded-full bg-[#6d3807] animate-ping"></span> 3. AI Phân Loại
+                </div>
+                <p class="text-[11px] text-[#52443a] mt-1">Đang xử lý IELTS Schema...</p>
+              </div>
+
+              <div class="p-3 rounded-xl bg-[#f8f7f6] border border-[#d8c2b6] opacity-60">
+                <div class="flex items-center gap-2 text-[#52443a] font-bold text-xs">
+                  <i data-lucide="clock" class="w-4 h-4"></i> 4. Hoàn tất
+                </div>
+                <p class="text-[11px] text-[#52443a] mt-1">Chờ cấu trúc dữ liệu</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+
+        <!-- ======================================================== -->
+        <!-- STATE 3: SUCCESS STATE (Duyệt Dự Thảo Đề Thi) -->
+        <!-- ======================================================== -->
+        <div id="state-success" class="state-container space-y-6">
+          
+          <!-- Header Bar -->
+          <div class="bg-white border border-[#d8c2b6] rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-xl font-bold tracking-tight text-[#211a16]">AI Exam & Curriculum Ingestion Studio</h2>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-300">
+                  Dual-Engine Vision OCR
+                </span>
+              </div>
+              <p class="text-sm text-[#52443a] mt-1">
+                Tự động trích xuất câu hỏi từ file Word, PDF hoặc Ảnh chụp bài thi qua Google Gemini 2.5 Flash
+              </p>
+            </div>
+          </div>
+
+          <!-- Statistics & Action Toolbar -->
+          <div class="bg-white border border-[#d8c2b6] p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="flex items-center gap-1.5 text-xs font-bold text-[#6d3807]">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Kết quả bóc tách:
+              </span>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                40 Câu Hỏi (100% Parsed)
+              </span>
+              <span class="px-2.5 py-1 rounded-lg bg-[#fff1ea] border border-[#d8c2b6] text-[#6d3807] text-xs font-semibold">
+                3 Đoạn Văn Đọc Hiểu (Passages)
+              </span>
+              <span class="px-2.5 py-1 rounded-lg bg-[#f8f7f6] border border-[#d8c2b6] text-[#52443a] text-xs font-mono">
+                Tệp nguồn: IELTS_Reading_Cam18_Test1.docx
+              </span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button class="px-3 py-1.5 rounded-lg border border-[#d8c2b6] bg-white text-xs font-semibold text-[#52443a] hover:bg-[#fff1ea] transition flex items-center gap-1.5">
+                <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5"></i> Thu gọn / Mở rộng
+              </button>
+              <button class="px-3 py-1.5 rounded-lg bg-[#6d3807] text-white text-xs font-semibold hover:bg-[#5a2d04] transition flex items-center gap-1.5 shadow-xs">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Thêm câu hỏi
+              </button>
+            </div>
+          </div>
+
+          <!-- Reading Passage Stimulus Card -->
+          <div class="bg-white border border-[#d8c2b6] rounded-2xl p-6 shadow-xs space-y-4">
+            <div class="flex items-center justify-between border-b border-[#d8c2b6] pb-3">
+              <div class="flex items-center gap-2.5">
+                <span class="px-2 py-0.5 rounded bg-[#6d3807] text-white font-mono font-bold text-xs">P1</span>
+                <div>
+                  <h3 class="font-bold text-sm text-[#211a16]">Reading Passage 1: Urban Farming in Vertical Cities</h3>
+                  <p class="text-xs text-[#52443a]">Áp dụng dùng chung cho các câu hỏi từ 1 đến 5 (Questions 1 - 5)</p>
+                </div>
+              </div>
+              <button class="text-xs font-semibold text-[#6d3807] hover:underline flex items-center gap-1">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Sửa đoạn văn
+              </button>
+            </div>
+
+            <div class="bg-[#f8f7f6] border border-[#d8c2b6] rounded-xl p-4 text-xs leading-relaxed text-[#211a16] italic">
+              "Vertical farming involves growing crops in vertically stacked layers, often incorporating controlled-environment agriculture to optimize plant growth, and soilless farming techniques such as hydroponics, aquaponics, and aeroponics. The primary driving force behind the technological advancement in vertical farming is the rapid urbanization and decreasing arable land worldwide..."
+            </div>
+          </div>
+
+          <!-- Questions List -->
+          <div class="space-y-4">
+            
+            <!-- Question 1: Multiple Choice -->
+            <div class="bg-white border border-[#d8c2b6] rounded-2xl p-5 shadow-xs space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-md bg-[#fff1ea] text-[#6d3807] font-mono-num font-bold text-xs flex items-center justify-center border border-[#d8c2b6]">
+                    1
+                  </span>
+                  <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-semibold border border-blue-200">
+                    Multiple Choice
+                  </span>
+                </div>
+                <div class="flex items-center gap-1 text-xs">
+                  <button class="p-1.5 text-[#52443a] hover:text-[#6d3807] rounded-md hover:bg-[#fff1ea]">
+                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button class="p-1.5 text-[#52443a] hover:text-rose-600 rounded-md hover:bg-rose-50">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <p class="text-xs font-bold text-[#211a16]">
+                What is the primary technological component of vertical farming mentioned in paragraph 1?
+              </p>
+
+              <!-- Choices Grid -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                <!-- Choice A (Correct Answer) -->
+                <div class="p-2.5 rounded-xl border-2 border-emerald-500 bg-emerald-50/50 flex items-center gap-2.5">
+                  <span class="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0">A</span>
+                  <span class="font-medium text-emerald-900 flex-1">Controlled-environment agriculture and soilless techniques</span>
+                  <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                </div>
+                <!-- Choice B -->
+                <div class="p-2.5 rounded-xl border border-[#d8c2b6] bg-white flex items-center gap-2.5 text-[#52443a]">
+                  <span class="w-5 h-5 rounded-full bg-[#f8f7f6] text-[#52443a] font-bold text-[10px] flex items-center justify-center shrink-0 border border-[#d8c2b6]">B</span>
+                  <span>Traditional pesticide usage in open fields</span>
+                </div>
+                <!-- Choice C -->
+                <div class="p-2.5 rounded-xl border border-[#d8c2b6] bg-white flex items-center gap-2.5 text-[#52443a]">
+                  <span class="w-5 h-5 rounded-full bg-[#f8f7f6] text-[#52443a] font-bold text-[10px] flex items-center justify-center shrink-0 border border-[#d8c2b6]">C</span>
+                  <span>Heavy reliance on unpredictable natural rainfall</span>
+                </div>
+                <!-- Choice D -->
+                <div class="p-2.5 rounded-xl border border-[#d8c2b6] bg-white flex items-center gap-2.5 text-[#52443a]">
+                  <span class="w-5 h-5 rounded-full bg-[#f8f7f6] text-[#52443a] font-bold text-[10px] flex items-center justify-center shrink-0 border border-[#d8c2b6]">D</span>
+                  <span>Manual pollination by human farm workers</span>
+                </div>
+              </div>
+
+              <!-- AI Explanation Box -->
+              <div class="bg-[#f8f7f6] border border-[#d8c2b6] rounded-lg p-2.5 text-[11px] text-[#52443a] flex items-start gap-2">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-[#6d3807] shrink-0 mt-0.5"></i>
+                <span><strong>Giải thích:</strong> Đoạn 1 nêu rõ: "...incorporating controlled-environment agriculture to optimize plant growth, and soilless farming techniques..."</span>
+              </div>
+            </div>
+
+            <!-- Question 2: Fill In Blank -->
+            <div class="bg-white border border-[#d8c2b6] rounded-2xl p-5 shadow-xs space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-md bg-[#fff1ea] text-[#6d3807] font-mono-num font-bold text-xs flex items-center justify-center border border-[#d8c2b6]">
+                    2
+                  </span>
+                  <span class="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px] font-semibold border border-purple-200">
+                    Fill In Blank
+                  </span>
+                </div>
+                <div class="flex items-center gap-1 text-xs">
+                  <button class="p-1.5 text-[#52443a] hover:text-[#6d3807] rounded-md hover:bg-[#fff1ea]">
+                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button class="p-1.5 text-[#52443a] hover:text-rose-600 rounded-md hover:bg-rose-50">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <p class="text-xs font-bold text-[#211a16]">
+                Soilless farming techniques include hydroponics, aquaponics, and <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-mono font-bold">[aeroponics]</span>.
+              </p>
+
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+                <i data-lucide="check-circle" class="w-3.5 h-3.5 text-emerald-600"></i>
+                Từ khóa đáp án: <strong class="font-mono">aeroponics</strong>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Destination Selector & Import Confirmation Panel -->
+          <div class="bg-white border border-[#d8c2b6] rounded-2xl p-6 shadow-xs space-y-4">
+            <h4 class="font-bold text-sm text-[#211a16] flex items-center gap-2">
+              <i data-lucide="check-square" class="w-4 h-4 text-[#6d3807]"></i>
+              Chọn Điểm Đến & Xác Nhận Import Vào Hệ Thống
+            </h4>
+
+            <!-- Two Selectable Card Options with Clean White Radio Buttons -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              
+              <!-- Option 1: Standalone Exam -->
+              <label class="p-4 rounded-xl border-2 border-[#6d3807] bg-[#fff1ea]/40 flex items-start gap-3 cursor-pointer">
+                <input type="radio" name="dest-opt" checked class="mt-0.5 w-4 h-4" />
+                <div>
+                  <p class="text-xs font-bold text-[#211a16]">Lưu thành Đề Thi Độc Lập</p>
+                  <p class="text-[11px] text-[#52443a] mt-0.5">Tạo một đề thi mới trong Kho Đề Thi chung để giao bài hoặc thi thử.</p>
+                </div>
+              </label>
+
+              <!-- Option 2: Curriculum Lesson -->
+              <label class="p-4 rounded-xl border border-[#d8c2b6] bg-white flex items-start gap-3 cursor-pointer hover:bg-[#f8f7f6]">
+                <input type="radio" name="dest-opt" class="mt-0.5 w-4 h-4" />
+                <div>
+                  <p class="text-xs font-bold text-[#211a16]">Gắn trực tiếp vào Lộ Trình Khóa Học</p>
+                  <p class="text-[11px] text-[#52443a] mt-0.5">Chèn bài tập tự động vào Unit/Lesson của một khóa học có sẵn.</p>
+                </div>
+              </label>
+            </div>
+
+            <!-- Actions Bar -->
+            <div class="pt-2 flex items-center justify-end gap-3 border-t border-[#d8c2b6]">
+              <button class="px-4 py-2 rounded-xl border border-[#d8c2b6] text-xs font-semibold text-[#52443a] hover:bg-[#f8f7f6] transition">
+                Hủy bỏ
+              </button>
+              <button class="px-5 py-2 rounded-xl bg-[#6d3807] hover:bg-[#5a2d04] text-white text-xs font-bold shadow-xs transition flex items-center gap-2">
+                <i data-lucide="check" class="w-4 h-4"></i> Xác Nhận & Tạo Đề Thi
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+
+        <!-- ======================================================== -->
+        <!-- STATE 4: ERROR STATE (Báo Lỗi Tệp) -->
+        <!-- ======================================================== -->
+        <div id="state-error" class="state-container space-y-6 hidden">
+          <div class="bg-white border border-rose-200 rounded-2xl p-8 shadow-xs text-center space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-200">
+              <i data-lucide="alert-triangle" class="w-7 h-7"></i>
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-rose-900">Không thể bóc tách cấu trúc câu hỏi từ tệp tin này</h3>
+              <p class="text-xs text-rose-700 max-w-md mx-auto mt-1">
+                Tệp tin tải lên bị hỏng, chứa mật khẩu bảo vệ hoặc định dạng ảnh scan quá mờ (dưới 150 DPI) khiến Dual-Engine OCR không nhận dạng được văn bản.
+              </p>
+            </div>
+
+            <div class="p-3 bg-rose-50/50 border border-rose-200 rounded-xl text-left max-w-md mx-auto text-[11px] text-rose-800 space-y-1">
+              <p class="font-bold">Khuyến nghị khắc phục:</p>
+              <ul class="list-disc pl-4 space-y-0.5">
+                <li>Kiểm tra file Word không đặt mật khẩu mở file (Password Protection).</li>
+                <li>Với file chụp ảnh bằng điện thoại, chụp thẳng góc và đủ ánh sáng.</li>
+                <li>Đảm bảo dung lượng file không vượt quá 15MB.</li>
+              </ul>
+            </div>
+
+            <button onclick="switchState('empty')" class="px-5 py-2 rounded-xl bg-[#6d3807] text-white text-xs font-bold hover:bg-[#5a2d04] transition inline-flex items-center gap-2">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Thử lại với tệp khác
+            </button>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- 2. RIGHT-EDGE FLOATING 4-STATE CONTROLLER DOCK -->
+  <!-- Sleek, glassmorphism, vertical icon dock with tooltips on hover -->
+  <!-- ======================================================== -->
+  <div class="fixed right-4 top-24 z-50 flex flex-col items-end">
+    
+    <!-- Dock Expand/Collapse Button (Mini toggle) -->
+    <button id="dock-toggle-btn" onclick="toggleDock()" class="mb-2 bg-white/95 backdrop-blur-md border border-[#d8c2b6] text-[#6d3807] hover:bg-[#fff1ea] p-2 rounded-xl shadow-md flex items-center gap-1.5 text-xs font-bold transition cursor-pointer">
+      <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+      <span id="dock-toggle-text">4-States</span>
+    </button>
+
+    <!-- The Vertical Icon Dock Container -->
+    <div id="floating-dock-body" class="dock-transition bg-white/95 backdrop-blur-md border border-[#d8c2b6] p-1.5 rounded-2xl shadow-xl flex flex-col gap-1.5">
+      
+      <!-- Button: Empty State -->
+      <div class="has-tooltip">
+        <button onclick="switchState('empty')" id="btn-state-empty" class="w-10 h-10 rounded-xl flex items-center justify-center text-[#52443a] hover:bg-[#fff1ea] transition cursor-pointer">
+          <i data-lucide="inbox" class="w-5 h-5"></i>
+        </button>
+        <div class="tooltip-content bg-[#211a16] text-white text-xs px-2.5 py-1.5 rounded-lg shadow-lg font-medium">
+          1. Empty State (Dropzone trống)
+        </div>
+      </div>
+
+      <!-- Button: Loading State -->
+      <div class="has-tooltip">
+        <button onclick="switchState('loading')" id="btn-state-loading" class="w-10 h-10 rounded-xl flex items-center justify-center text-[#52443a] hover:bg-[#fff1ea] transition cursor-pointer">
+          <i data-lucide="loader-2" class="w-5 h-5"></i>
+        </button>
+        <div class="tooltip-content bg-[#211a16] text-white text-xs px-2.5 py-1.5 rounded-lg shadow-lg font-medium">
+          2. Loading State (Đang bóc tách đề)
+        </div>
+      </div>
+
+      <!-- Button: Success State -->
+      <div class="has-tooltip">
+        <button onclick="switchState('success')" id="btn-state-success" class="w-10 h-10 rounded-xl flex items-center justify-center bg-[#6d3807] text-white shadow-xs transition cursor-pointer">
+          <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+        </button>
+        <div class="tooltip-content bg-[#211a16] text-white text-xs px-2.5 py-1.5 rounded-lg shadow-lg font-medium">
+          3. Success State (Xem dự thảo câu hỏi)
+        </div>
+      </div>
+
+      <!-- Button: Error State -->
+      <div class="has-tooltip">
+        <button onclick="switchState('error')" id="btn-state-error" class="w-10 h-10 rounded-xl flex items-center justify-center text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+          <i data-lucide="alert-octagon" class="w-5 h-5"></i>
+        </button>
+        <div class="tooltip-content bg-[#211a16] text-white text-xs px-2.5 py-1.5 rounded-lg shadow-lg font-medium">
+          4. Error State (Báo lỗi tệp tin)
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- 3. JAVASCRIPT CONTROLLER -->
+  <!-- ======================================================== -->
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // Current State
+    let currentState = 'success';
+
+    function switchState(state) {
+      currentState = state;
+      const states = ['empty', 'loading', 'success', 'error'];
+      
+      states.forEach(s => {
+        const container = document.getElementById('state-' + s);
+        const btn = document.getElementById('btn-state-' + s);
+        
+        if (s === state) {
+          container.classList.remove('hidden');
+          btn.className = 'w-10 h-10 rounded-xl flex items-center justify-center bg-[#6d3807] text-white shadow-xs transition cursor-pointer';
+        } else {
+          container.classList.add('hidden');
+          if (s === 'error') {
+            btn.className = 'w-10 h-10 rounded-xl flex items-center justify-center text-rose-600 hover:bg-rose-50 transition cursor-pointer';
+          } else {
+            btn.className = 'w-10 h-10 rounded-xl flex items-center justify-center text-[#52443a] hover:bg-[#fff1ea] transition cursor-pointer';
+          }
+        }
+      });
+
+      // Refresh icons after DOM updates
+      lucide.createIcons();
+    }
+
+    // Toggle Dock Collapsed / Expanded
+    let isDockExpanded = true;
+    function toggleDock() {
+      isDockExpanded = !isDockExpanded;
+      const dockBody = document.getElementById('floating-dock-body');
+      const toggleText = document.getElementById('dock-toggle-text');
+      
+      if (isDockExpanded) {
+        dockBody.style.display = 'flex';
+        toggleText.textContent = '4-States';
+      } else {
+        dockBody.style.display = 'none';
+        toggleText.textContent = 'Show';
+      }
+    }
+  </script>
+</body>
+</html>

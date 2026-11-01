@@ -3,7 +3,7 @@
 // ======================================================
 
 import { runCypherQuery } from "@/lib/neo4j";
-import { DBCourse, DBLesson, DBExam, DBClass } from "@/lib/db-schema";
+import { DBCourse, DBCurriculumItem, DBExam, DBClass } from "@/lib/db-schema";
 
 export interface KafkaEvent<T = any> {
   eventId: string;

@@ -256,6 +256,14 @@ export function shuffleArray<T>(arr: T[]): T[] {
 /**
  * Detect YouTube video links vs direct Audio URLs.
  */
+/**
+ * True when the value is a playable audio source (absolute URL, data URI, or same-origin path such as
+ * /media/... or /api/tts...) rather than plain text that should be read out via TTS.
+ */
+export function isAudioSourceUrl(value: string): boolean {
+  return /^(https?:\/\/|data:)/.test(value) || (value.startsWith("/") && !value.startsWith("//"));
+}
+
 export function getMediaStimulusInfo(url?: string | null): {
   type: "NONE" | "YOUTUBE" | "AUDIO";
   embedUrl?: string;

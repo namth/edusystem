@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { queryPg } from "@/lib/db-pg";
 import { getAuthenticatedUserFromCookie } from "@/lib/auth";
 import { runCypherQuery } from "@/lib/neo4j";
+import { IdGenerator } from "@/lib/id-generator";
 
 export async function GET() {
   try {
@@ -11,19 +12,13 @@ export async function GET() {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
-    let sql = `SELECT * FROM courses ORDER BY created_at DESC;`;
-    let params: any[] = [];
-
-    if (authUser.role === "TEACHER") {
-      sql = `SELECT * FROM courses WHERE created_by = $1 OR created_by IS NULL ORDER BY created_at DESC;`;
-      params = [authUser.userId];
-    }
-
-    const result = await queryPg(sql, params);
+    const sql = `SELECT * FROM courses ORDER BY created_at DESC;`;
+    const result = await queryPg(sql, []);
     const courses = result.rows.map((row: any) => ({
       id: row.id,
       title: row.title,
       description: row.description || "",
+      curriculum: row.curriculum || [],
       created_by: row.created_by,
       created_at: row.created_at,
     }));
@@ -51,7 +46,7 @@ export async function POST(req: Request) {
 
     const cleanTitle = title.trim();
     const cleanDesc = (description || "").trim();
-    const newCourseId = `crs_${Date.now().toString().slice(-6)}`;
+    const newCourseId = IdGenerator.course();
 
     // 1. Insert into PostgreSQL
     await queryPg(

@@ -34,7 +34,7 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
 
   const navItems = [
     { href: "/teacher/classes", label: "Quản Lý Lớp Học", icon: BookOpen },
-    { href: "/teacher/tests", label: "Quản Lý Đề Thi", icon: Layers },
+    { href: "/teacher/tests", label: "Quản Lý Khóa Học", icon: Layers },
     { href: "/teacher/tests/create", label: "Soạn & Tạo Đề Thi", icon: PlusCircle },
     { href: "/teacher/flashcards", label: "Quản Lý Flashcards", icon: Bookmark },
     { href: "/teacher/students/create", label: "Tạo Acc Học Sinh", icon: UserPlus },
@@ -99,9 +99,9 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
       </nav>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col md:ml-64 w-full md:max-w-[calc(100%-16rem)] min-h-screen bg-[#F8FAFC]">
+      <div className="flex-1 flex flex-col md:ml-64 w-full md:max-w-[calc(100%-16rem)] min-h-screen bg-[#f8f7f6]">
         {/* Stitch TopAppBar */}
-        <header className="flex justify-between items-center w-full px-8 h-16 bg-[#ffffff] shadow-sm border-b border-[#d8c2b6] z-20 sticky top-0">
+        <header className="flex justify-between items-center w-full px-8 h-16 bg-[#ffffff] shadow-xs border-b border-[#d8c2b6] z-20 sticky top-0">
           <div className="flex items-center gap-6">
             <div className="font-headline text-xl font-bold text-[#6d3807] hidden md:block">
               EduTest Teacher Portal
@@ -127,7 +127,7 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
                 onClick={() => setShowUserDropdown(!showUserDropdown)}
                 className="flex items-center space-x-3 p-1.5 rounded-xl hover:bg-[#fff8f5] transition-all border border-transparent hover:border-[#d8c2b6]"
               >
-                <div className="h-9 w-9 rounded-full overflow-hidden border border-[#d8c2b6] bg-[#785841] text-white flex items-center justify-center font-bold text-xs shadow-sm">
+                <div className="h-9 w-9 rounded-full overflow-hidden border border-[#d8c2b6] bg-[#785841] text-white flex items-center justify-center font-bold text-xs shadow-xs">
                   T
                 </div>
                 <div className="hidden sm:block text-left">
@@ -153,8 +153,6 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
                     <span>Thông Tin Cá Nhân</span>
                   </Link>
 
-
-
                   <div className="border-t border-[#d8c2b6]/30 mt-1 pt-1">
                     <button
                       onClick={handleLogout}
@@ -170,7 +168,7 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
           </div>
         </header>
 
-        <main className="flex-1 p-6 md:p-8 bg-[#F8FAFC]">{children}</main>
+        <main className="flex-1 p-6 md:p-8 bg-[#f8f7f6]">{children}</main>
       </div>
     </div>
   );
