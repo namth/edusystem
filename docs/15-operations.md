@@ -29,7 +29,7 @@
 **Sau khi deploy:** xem log `docker logs edusystem-nextjs-1` để chắc không có lỗi `[env]` hay lỗi `ensureSchema`. Đi các mục liên quan trong `docs/qa/checklist-production.md`.
 
 ## 3. Migration
-- Migration 001–014 và 016 chạy cùng `ensureSchema()` khi app khởi động; viết để chạy lặp được.
+- Migration 001–014, 016 và 017 chạy cùng `ensureSchema()` ở truy vấn DB đầu tiên sau khi app khởi động; viết để chạy lặp được.
 - **Migration chạy tay một lần** (không nằm trong `ensureSchema`, vì chạy lại sẽ ghi đè dữ liệu admin đã sửa):
 
   | File | Khi nào | Ghi chú |
@@ -67,6 +67,7 @@
 | 2026-10-31 | build local | Code chuẩn đầu tiên, ghi đè server cũ; migration 006–009, seed 4 chuẩn chấm | — | người dùng |
 | 2026-11-01 | — | Đợt sửa media Cambridge (volume `/app/public/media`) | — | người dùng |
 | 2026-11-03 23:15 | `2a4a9b3` (PR #5–#9) | FEAT-013 quản trị, tài liệu chuẩn, logo + mascot 3D, cấu hình MCP. Sao lưu DB trước: `~/edusystem-backups/db-truoc-feat013-20261103-2309.dump`. Migration 014/016 tự áp qua `ensureSchema` (đã kiểm cột + 4 khoá `system_settings`). Postgres `timezone = UTC` (D4 đúng). Build lần 1 lỗi tải Google Fonts (mạng), build lại OK | 015: xem trước không đổi giá trị nào (3 GV VERIFIED đều 250 slot, chưa có đơn duyệt) — **chưa chạy** | người dùng |
+| 2026-11-06 09:10 | `142c3bd` (PR #12, #13) | Xem trước như học sinh cho đề thi, chặn TEACHER/ADMIN vào `/student/*`, dọn layout 3 phân hệ; FEAT-014 Chấm & Bảng điểm theo lớp. Sao lưu DB trước: `~/edusystem-backups/db-truoc-feat014-20261106-0906.dump`. Migration 017 tự áp qua `ensureSchema` (đã kiểm `class_grade_items`, `class_grades`, cột mới `lesson_attempts`). `/login` và media mẫu 200 | — | người dùng |
 
 ## 7. Theo dõi & sự cố thường gặp
 | Triệu chứng | Kiểm | Xử lý |
