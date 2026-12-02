@@ -70,24 +70,30 @@ const W = 384, H = 272, SPEED = 64;
 const AISLE = { main: 112, annex: 262 }, DOOR_X = 124, ANNEX_TOP = 206;
 const zoneOf = (p) => (p.y > ANNEX_TOP - 3 ? 'annex' : 'main');
 const COFFEE = { x: 24, y: 70 };
-const CABLE = { x1: 28, x2: 150, y: 240 };
+const CABLE = { x1: 28, x2: 214, y: 240 }; // dây cáp chạy tới bàn xa nhất; mỗi bàn từ xa là một điểm cuối (cableX)
 const P = {
   giamdoc:     { name: 'Anh Nam', role: 'Giám đốc', shirt: '#2f3550', pants: '#1c1e29', hair: '#8d8d8d', skin: '#f1c7a0', tie: '#c0392b',
                  desk: { x: 310, y: 128, w: 48 }, seat: { x: 334, y: 154 }, door: { x: 334, y: 154 }, visit: { x: 302, y: 152 }, lamp: true },
-  truongphong: { name: 'Claude', role: 'Trưởng phòng', shirt: '#d97757', pants: '#3b3a48', hair: '#6b4226', skin: '#f3cfa8', glasses: true,
+  truongphong: { name: 'INOVA Antigravity', role: 'Trưởng phòng', shirt: '#3fa66b', pants: '#2c3e50', hair: '#1f1f1f', skin: '#e8b88f', tie: '#27ae60',
                  desk: { x: 190, y: 56, w: 40 }, seat: { x: 210, y: 82 }, door: { x: 210, y: 82 }, visit: { x: 240, y: 84 } },
-  agy1:        { name: 'INOVA Antigravity', role: 'Nhân viên', shirt: '#3fa66b', pants: '#2c3e50', hair: '#1f1f1f', skin: '#e8b88f', hood: true,
+  agy1:        { name: 'Claude', role: 'Chuyên viên cao cấp', shirt: '#d97757', pants: '#3b3a48', hair: '#6b4226', skin: '#f3cfa8', glasses: true,
                  desk: { x: 30, y: 140, w: 40 }, seat: { x: 50, y: 166 }, door: { x: 76, y: 166 }, visit: { x: 80, y: 166 } },
-  agy2:        { name: 'Nam Antigravity', role: 'Nhân viên từ xa', shirt: '#4a7fd4', pants: '#34344a', hair: '#b5651d', skin: '#f6d3b3', remote: true,
+  agy2:        { name: 'Nam Antigravity', role: 'Kỹ sư từ xa', shirt: '#4a7fd4', pants: '#34344a', hair: '#b5651d', skin: '#f6d3b3', remote: true,
                  desk: { x: 150, y: 222, w: 40 }, seat: { x: 170, y: 248 }, door: { x: 196, y: 248 }, visit: { x: 200, y: 248 } },
+  // Tài khoản thứ 2 trên MacBook: cùng khu máy từ xa, bàn riêng. Thêm tài khoản thứ 4: thêm một dòng ở đây và ở ORDER
+  // (đặt desk/seat/door/visit cùng hàng y như hai bàn này), cùng AGENTS trong events.mjs và remotes.json.
+  agy3:        { name: 'Agy 3', role: 'Kỹ sư từ xa', shirt: '#9b59d0', pants: '#2e2e44', hair: '#222831', skin: '#e9b98f', remote: true,
+                 desk: { x: 214, y: 222, w: 40 }, seat: { x: 234, y: 248 }, door: { x: 258, y: 248 }, visit: { x: 262, y: 248 } },
 };
-const ORDER = ['giamdoc', 'truongphong', 'agy1', 'agy2'];
+const ORDER = ['giamdoc', 'truongphong', 'agy1', 'agy2', 'agy3'];
+const REMOTES = ORDER.filter((id) => P[id].remote); // nhân sự ở khu máy từ xa
+const anyRemote = () => REMOTES.some((id) => C[id]?.present);
 const STATUS = ['todo', 'doing', 'review', 'done'];
 const STATUS_UI = { todo: ['Chờ nhận', '#9aa0b5'], doing: ['Đang làm', '#f2a541'], review: ['Chờ duyệt', '#a99bff'], done: ['Xong', '#5cc98a'] };
 const ONLINE_MS = 45000;
 
 const shade = (hex, k) => '#' + hex.slice(1).match(/../g).map((h) => Math.max(0, Math.min(255, Math.round(parseInt(h, 16) * k))).toString(16).padStart(2, '0')).join('');
-ORDER.forEach((id, i) => { P[id].dark = shade(P[id].shirt, 0.75); P[id].seed = i * 5; });
+ORDER.forEach((id, i) => { P[id].dark = shade(P[id].shirt, 0.75); P[id].seed = i * 5; P[id].cableX = P[id].desk.x; });
 
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = W; cv.height = H;
@@ -288,8 +294,8 @@ function onEvent(e, live) {
   const c = C[e.who], to = C[e.to];
   if (e.task && e.who.startsWith('agy')) c.task = e.task;
   if (live && (P[e.who].remote || P[e.to]?.remote)) {
-    packets.push({ t0: Date.now(), up: P[e.who].remote });
     const r = P[e.who].remote ? e.who : e.to;
+    packets.push({ t0: Date.now(), up: P[e.who].remote, x: P[r].cableX });
     if (presence[r]) presence[r].seenAt = Date.now();
   }
   interrupt(c);
@@ -531,7 +537,7 @@ function drawBoard() {
 
 // Đèn tủ mạng nháy khi máy từ xa đang kết nối; gói tin chạy trên dây khi có sự kiện.
 function drawNetwork(t) {
-  const online = C.agy2.present;
+  const online = anyRemote();
   for (let i = 0; i < 3; i++) {
     const on = online && (Math.floor(t / 180) + i * 3) % 4 !== 0;
     R(online ? (on ? '#3fd17a' : '#1d5e36') : '#7a2326', 22, 215 + i * 6, 2, 2);
@@ -540,7 +546,7 @@ function drawNetwork(t) {
   const n = Date.now();
   packets = packets.filter((p) => n - p.t0 < 1200);
   for (const p of packets) {
-    const k = (n - p.t0) / 1200, x = p.up ? CABLE.x2 - k * (CABLE.x2 - CABLE.x1) : CABLE.x1 + k * (CABLE.x2 - CABLE.x1);
+    const k = (n - p.t0) / 1200, end = p.x ?? CABLE.x2, x = p.up ? end - k * (end - CABLE.x1) : CABLE.x1 + k * (end - CABLE.x1);
     R('#fff4c2', Math.round(x) - 1, CABLE.y - 1, 3, 3);
   }
 }
@@ -645,6 +651,11 @@ ov.prepend(sign); // nằm dưới bong bóng thoại
 let scale = 2;
 
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+// Các tài khoản cùng ở khu máy từ xa dùng chung một máy: lấy thông tin của người đang có mặt (hoặc mới báo gần nhất).
+function remoteMachineId() {
+  const known = REMOTES.filter((id) => presence[id]);
+  return known.find((id) => C[id].present) || known.sort((a, b) => presence[b].seenAt - presence[a].seenAt)[0] || REMOTES[0];
+}
 function machineText(id) {
   const info = presence[id];
   if (!info) return 'Chưa kết nối';
@@ -673,10 +684,10 @@ function updateOverlay() {
   }
   if (dirty.sign) {
     dirty.sign = false;
-    const c = C.agy2, info = presence.agy2;
-    sign.classList.toggle('on', c.present);
-    sign.innerHTML = `<i></i>Máy từ xa · ${esc(machineText('agy2'))}` +
-      (info && !c.present ? ` · mất kết nối từ ${fmtTime(info.seenAt)}` : '');
+    const on = anyRemote(), id = remoteMachineId(), info = presence[id];
+    sign.classList.toggle('on', on);
+    sign.innerHTML = `<i></i>Máy từ xa · ${esc(machineText(id))}` +
+      (info && !on ? ` · mất kết nối từ ${fmtTime(info.seenAt)}` : '');
     sign.style.transform = `translate(${32 * scale}px, ${209 * scale}px)`;
   }
 }
@@ -726,20 +737,20 @@ function addLog(e) {
 }
 
 function statusText(c) {
-  if (!c.present) return presence[c.id] ? 'Ngoại tuyến' : 'Chưa kết nối';
-  if (c.id === 'truongphong' && c.meeting) return `<span class="asking">${interviewing(c) ? '🎤 Phỏng vấn giám đốc' : '💬 Đang hỏi giám đốc'}</span>`;
-  if (c.id === 'giamdoc' && C.truongphong.meeting) return '<span class="asking">Đang trao đổi với Claude</span>';
+  if (!c.present) return presence[c.id] ? 'Ngoại tuyến' : 'Vắng · chưa kết nối';
+  if (c.id === 'truongphong' && c.meeting) return `<span class="asking">${interviewing(c) ? '🎤 Phỏng vấn giám đốc' : '💬 Đang xin ý kiến giám đốc'}</span>`;
+  if (c.id === 'giamdoc' && C.truongphong.meeting) return '<span class="asking">Đang trao đổi với Trưởng phòng INOVA</span>';
   if (c.id === 'truongphong' && c.testing) return `<span class="testing">🧪 Kiểm tra ${esc(c.testing.task)} tại bàn ${esc(nameOf(c.testing.owner))}</span>`;
-  if (c.icon === '🔍') return '<span class="testing">Claude đang kiểm tra bài</span>';
+  if (c.icon === '🔍') return '<span class="testing">Trưởng phòng đang kiểm tra bài</span>';
   if (c.walking) return 'Đang di chuyển';
   if (c.icon === '🙋') return `Đã nộp ${esc(c.task || '')}, chờ kiểm tra`;
-  if (c.state === 'work') return c.id.startsWith('agy') ? `Tự làm ${esc(c.task || '')}` : 'Đang làm';
+  if (c.state === 'work') return c.id === 'agy1' ? `Chuyên sâu ${esc(c.task || '')}` : c.p.remote ? `Triển khai ${esc(c.task || '')}` : 'Đang điều phối';
   return { idle: 'Đang rảnh', wait: 'Chờ giám đốc', error: 'Gặp lỗi', coffee: 'Đi pha cà phê', testing: 'Đang kiểm tra' }[c.state];
 }
 
 let peopleKey = '';
 function renderPanel() {
-  const pk = ORDER.map((id) => { const c = C[id]; return [c.state, c.walking, c.icon, c.present, c.testing?.task, c.task].join(); }).join('|') + machineText('agy2');
+  const pk = ORDER.map((id) => { const c = C[id]; return [c.state, c.walking, c.icon, c.present, c.testing?.task, c.task].join(); }).join('|') + machineText(remoteMachineId());
   if (pk !== peopleKey || dirty.people) {
     peopleKey = pk;
     dirty.people = false;

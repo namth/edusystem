@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chạy trên máy của nhân sự làm việc từ xa (vd Agy 2) để nối vào văn phòng ảo.
+"""Chạy trên máy của nhân sự làm việc từ xa (vd Agy 2, Agy 3) để nối vào văn phòng ảo.
 
 - Báo có mặt mỗi 15 giây kèm tên máy và IP → hiện ở khu "Máy từ xa".
 - Theo dõi handoff/tasks/*/state.json trong repo của máy đó → giao / nhận / nộp / duyệt / trả về.
@@ -162,7 +162,8 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Nối máy từ xa vào văn phòng ảo")
     p.add_argument("--server", required=True, help="vd http://192.168.1.10:4317")
     p.add_argument("--token", required=True)
-    p.add_argument("--as", dest="agent", default="agy2", choices=["agy1", "agy2"])
+    p.add_argument("--as", dest="agent", default="agy2", choices=["agy1", "agy2", "agy3"],
+                   help="agy2/agy3 = hai tài khoản trên MacBook; mỗi tài khoản chạy một agent riêng")
     p.add_argument("--root", help="repo dự án trên máy này (để theo dõi handoff và file đang sửa)")
     a = p.parse_args()
 

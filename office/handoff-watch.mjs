@@ -6,6 +6,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { AGENTS } from './events.mjs';
 
 const RECENT_MS = 10 * 60 * 1000;
 const IGNORED = /^(\.git|node_modules|handoff|\.next|coverage)(\/|$)|\.DS_Store$/;
@@ -26,6 +27,13 @@ export function statusEvent(status, agent, state, reviewText) {
       return { who: 'truongphong', type: 'reject', to: agent, task, text: firstLine(reviewText) };
   }
   return null;
+}
+
+// Người làm task theo state.json: agents.coder.account (agy1|agy2|agy3…). `allowed` giới hạn các tài khoản
+// hợp lệ ở máy đang đọc (vd máy thợ chỉ có agy2/agy3); không khớp thì dùng `fallback`.
+export function ownerOf(state, fallback, allowed = AGENTS) {
+  const account = state?.agents?.coder?.account;
+  return typeof account === 'string' && allowed.includes(account) ? account : fallback;
 }
 
 function firstLine(text) {
@@ -131,7 +139,7 @@ export function watchLocal({ mainRoot, worktreeDir, agent, taskInfo, emit }) {
           if (mtimes.get(file) === mtime) continue;
           mtimes.set(file, mtime);
           const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-          see(state, taskInfo(state.id)?.owner || agent, readReview(path.dirname(file)));
+          see(state, ownerOf(state, taskInfo(state.id)?.owner || agent), readReview(path.dirname(file)));
         } catch {
           // file đang được ghi dở hoặc vừa bị xoá
         }
@@ -181,7 +189,9 @@ export function watchLocal({ mainRoot, worktreeDir, agent, taskInfo, emit }) {
 const REMOTE_SCRIPT = `
 import glob, json, os, platform, socket, subprocess, sys
 base = os.path.expanduser(sys.argv[1])
-out = {"host": socket.gethostname(), "platform": platform.system() + " " + platform.machine(), "tasks": [], "files": {}}
+accounts = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+out = {"host": socket.gethostname(), "platform": platform.system() + " " + platform.machine(), "tasks": [], "files": {},
+       "accounts": {a: os.path.isdir(os.path.expanduser(h)) for a, h in accounts.items()}}
 for wt in sorted(glob.glob(os.path.join(base, "*"))):
     name = os.path.basename(wt)
     for f in glob.glob(os.path.join(wt, "handoff", "tasks", name + "-*", "state.json")):
@@ -195,6 +205,7 @@ for wt in sorted(glob.glob(os.path.join(base, "*"))):
             review = open(rv, encoding="utf-8").read()[:2000]
         out["tasks"].append({"id": s.get("id"), "title": s.get("title"), "status": s.get("status"),
                              "history": (s.get("history") or [])[-1:], "steps": len(s.get("history") or []),
+                             "agents": {"coder": {"account": ((s.get("agents") or {}).get("coder") or {}).get("account")}},
                              "review": review})
     try:
         st = subprocess.run(["git", "-C", wt, "status", "--porcelain", "-uall"], capture_output=True, text=True, timeout=10).stdout
@@ -216,19 +227,21 @@ for wt in sorted(glob.glob(os.path.join(base, "*"))):
 print(json.dumps(out, ensure_ascii=False))
 `;
 
+const shQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const expandHome = (p) => (p?.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p);
 
 function sshPoll(r) {
   return new Promise((resolve, reject) => {
     const args = [
       '-i', expandHome(r.key),
+      ...(r.hostKeyAlias ? ['-o', `HostKeyAlias=${r.hostKeyAlias}`] : []),
       '-o', 'BatchMode=yes',
       '-o', 'ConnectTimeout=5',
       '-o', 'ControlMaster=auto', // giữ một kết nối SSH, mỗi lần quét không phải bắt tay lại
       '-o', `ControlPath=${path.join(os.homedir(), '.ssh', 'office-%C')}`, // đường dẫn socket phải ngắn
       '-o', 'ControlPersist=120',
       r.ssh,
-      `export PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"; python3 - ${JSON.stringify(r.worktrees)}`,
+      `export PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"; python3 - ${shQuote(r.worktrees)} ${shQuote(JSON.stringify(r.accounts || {}))}`,
     ];
     const child = spawn('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
@@ -253,6 +266,9 @@ export function watchRemote(r, { taskInfo, emit, onPresence, log }) {
   const see = createTracker({ taskInfo, emit });
   const fileSeen = new Map(); // worktree (= mã task) → mtime file mới sửa nhất đã thấy
   const ip = r.ssh.split('@').pop();
+  const accounts = Object.keys(r.accounts || {});
+  const allowed = accounts.length ? accounts : [r.agent];
+  const owners = new Map(); // mã task → người làm
   let busy = false;
   let failing = false;
   let first = true;
@@ -264,8 +280,15 @@ export function watchRemote(r, { taskInfo, emit, onPresence, log }) {
       const data = await sshPoll(r);
       if (failing) log(`Đã nối lại máy thợ ${r.ssh}`);
       failing = false;
-      onPresence(r.agent, { host: data.host, ip, platform: data.platform, via: 'ssh' });
-      for (const t of data.tasks) see(t, r.agent, t.review);
+      // Mỗi tài khoản có thư mục HOME trên máy thợ là một nhân sự có mặt; tài khoản chưa cài thì bàn để vắng.
+      for (const a of allowed) {
+        if (data.accounts?.[a] ?? a === r.agent) onPresence(a, { host: data.host, ip, platform: data.platform, via: 'ssh' });
+      }
+      for (const t of data.tasks) {
+        const owner = ownerOf(t, r.agent, allowed);
+        owners.set(t.id, owner);
+        see(t, owner, t.review);
+      }
       // Worktree chưa sửa gì vẫn có mốc 0, để lần sửa đầu tiên của task cũng được báo.
       // Lần quét đầu khi server vừa bật chỉ lấy mốc, không báo lại việc cũ.
       const names = new Set([...data.tasks.map((t) => t.id), ...Object.keys(data.files)]);
@@ -273,7 +296,7 @@ export function watchRemote(r, { taskInfo, emit, onPresence, log }) {
         const [rel, mtime] = data.files[task] || [null, 0];
         const prev = fileSeen.get(task) ?? 0;
         fileSeen.set(task, Math.max(prev, mtime));
-        if (!first && rel && mtime > prev && see.active(task)) emit({ who: r.agent, type: 'work', task, text: `Sửa ${path.basename(rel)}` });
+        if (!first && rel && mtime > prev && see.active(task)) emit({ who: owners.get(task) || r.agent, type: 'work', task, text: `Sửa ${path.basename(rel)}` });
       }
       first = false;
     } catch (err) {

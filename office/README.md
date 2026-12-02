@@ -1,13 +1,17 @@
 # Văn phòng ảo
 
 Mô phỏng phòng làm việc theo thời gian thực: **Bạn** (Giám đốc), **Claude** (Trưởng phòng), **Agy 1** (Antigravity trên máy này)
-và **Agy 2** (Antigravity trên máy khác, ngồi ở khu "Máy từ xa" kèm tên máy và IP).
+và **Agy 2**, **Agy 3** (hai tài khoản Antigravity trên MacBook thợ, cùng ngồi ở khu "Máy từ xa" kèm tên máy và IP, mỗi người một bàn).
+
+**Lược đồ nhân sự (thống nhất):** `agy1` = máy này (tài khoản chính) · `agy2` = MacBook tài khoản 1 (HOME `~/.agy-worker`) ·
+`agy3` = MacBook tài khoản 2 (HOME `~/.agy-worker2`). Bàn của người chưa có mặt hiện "vắng" (📴, màn hình tắt), giao diện vẫn bình thường
+khi chỉ có Agy 1 + Agy 2.
 Giao diện chỉ *quan sát* một file sự kiện chung, không điều khiển agent nào.
 
 ```bash
 npm run office        # chỉ máy này: http://localhost:4317
 npm run office:lan    # mở cho máy khác trong LAN (cần cho Agy 2), in sẵn lệnh để chạy trên máy đó
-npm run office:demo   # kịch bản giả lặp lại, để xem khi chưa có việc thật
+npm run office:demo   # kịch bản giả lặp lại (thêm `-- --no-agy3` để xem khi bàn Agy 3 vắng)
 npm run office:hooks  # cài hook cho mọi phiên Claude (một lần)
 npm run office:service            # chạy văn phòng nền thường trực (LaunchAgent), tự bật khi đăng nhập
 npm run office:service -- --lan   # như trên, mở cho máy khác trong LAN
@@ -22,7 +26,7 @@ Sửa mã xong chạy lại `npm run office:service` để cập nhật; gỡ b�
 |---|---|---|
 | Bạn gửi prompt cho Claude | hook `UserPromptSubmit` | Claude vào phòng giám đốc nhận hồ sơ |
 | Claude tự làm | hook `PreToolUse` | Claude gõ phím ở bàn mình |
-| Claude giao task | `state.json` → `assigned` | Claude mang hồ sơ tới bàn nhân sự (Agy 2: xuống khu máy từ xa) |
+| Claude giao task | `state.json` → `assigned` | Claude mang hồ sơ tới bàn nhân sự (Agy 2/Agy 3: xuống khu máy từ xa, đúng bàn người làm) |
 | Nhân sự nhận / **tự làm** | `in_progress`, file trong worktree đổi | nhân sự gõ phím ở bàn mình, bong bóng `⌨️ Sửa …`, màn hình chạy code |
 | Nhân sự nộp | `submitted` | nhân sự giơ tay 🙋 tại bàn, chờ kiểm tra |
 | **Claude kiểm tra bài** | Claude chạy `handoff.py verify/accept/reject <ID>` (hoặc `agy-worktree.sh verify`) | Claude cầm bảng kẹp **đi tới bàn người làm task**, màn hình bàn đó chạy test, bong bóng viền tím `🧪 …`; mọi lệnh tiếp theo của Claude được hiện là đang kiểm tra tại bàn đó |
@@ -34,11 +38,11 @@ Sửa mã xong chạy lại `npm run office:service` để cập nhật; gỡ b�
 ```
 hook Claude Code ───────────┐
 server: theo dõi handoff ───┼─► ~/.office-sim/events.jsonl ─► server.mjs (fs.watch → SSE) ─► trình duyệt
-remote_agent.py (máy Agy 2) ┘   (qua POST /emit, /presence)
+remote_agent.py (Agy 2/3) ┘   (qua POST /emit, /presence)
 ```
 
 - File sự kiện mặc định `~/.office-sim/events.jsonl` (đổi bằng `OFFICE_EVENTS`), dùng chung cho mọi worktree.
-- Mỗi dòng: `{"ts","who","type","to?","task?","text?"}`; `who` ∈ `giamdoc|truongphong|agy1|agy2`,
+- Mỗi dòng: `{"ts","who","type","to?","task?","text?"}`; `who` ∈ `giamdoc|truongphong|agy1|agy2|agy3`,
   `type` ∈ `assign|accept|work|submit|review|approve|reject|wait|idle|error` (xem `events.mjs`).
 - **Claude**: cài một lần cho mọi phiên Claude trên máy (không phụ thuộc nhánh/worktree):
 
@@ -57,20 +61,28 @@ node office/install-hooks.mjs --uninstall     # gỡ
 - **Agy 1 (máy này)**: server tự theo dõi `handoff/tasks/*/state.json` ở repo chính và mọi worktree trong
   `../agy-worktrees/` (đổi bằng `AGY_WT_DIR`), cùng file đang bị sửa trong các worktree đó. Không cần sửa `handoff.py`.
   Nhân sự mặc định của máy này là `agy1` (đổi bằng `OFFICE_LOCAL_AGENT`).
-- **Agy 2 (máy thợ qua SSH, mặc định)**: server tự SSH sang máy thợ khai báo trong `office/remotes.json`
+- **Agy 2 / Agy 3 (MacBook thợ qua SSH, mặc định)**: server tự SSH sang máy khai báo trong `office/remotes.json`
   (cùng máy/khoá/thư mục với `AGY_HOST=macbook` của `agy-worktree.sh`) mỗi 5 giây, đọc `state.json` và file đang sửa
   trong `~/agy-farm/worktrees/*`, lấy tên máy để hiện ở khu "Máy từ xa". Không cần cài gì trên máy thợ.
-  SSH lỗi quá 45 giây thì Agy 2 hiện ngoại tuyến. Tắt bằng `OFFICE_REMOTES=off`.
+  - Dùng tên `.local` thay IP (IP đổi theo router). `hostKeyAlias` là tên đã lưu trong `known_hosts` (hiện `192.168.1.34`),
+    được truyền cho SSH qua `-o HostKeyAlias=`; bỏ trường này thì SSH dùng host key theo tên máy như thường.
+  - `accounts` ánh xạ tên nhân sự → HOME của tài khoản agy trên máy thợ (khớp `~/.config/handoff/accounts.json` ở đó).
+    Tài khoản có thư mục HOME thì nhân sự đó có mặt; chưa cài thì bàn để vắng.
+  - Người làm một task lấy từ `agents.coder.account` trong `state.json` (`agy1|agy2|agy3`); thiếu thì dùng `agent` mặc định
+    của máy đó (`agy2`). Hoạt cảnh giao việc, tự làm, nộp, nghiệm thu đều diễn ra ở bàn của người đó.
+  - SSH lỗi quá 45 giây thì cả hai hiện ngoại tuyến. Tắt bằng `OFFICE_REMOTES=off`.
+  - **Thêm tài khoản thứ 4** (vd `agy4` trên MacBook): thêm vào `AGENTS` ở `events.mjs`, vào `accounts` ở `remotes.json`,
+    thêm một dòng nhân vật (màu, bàn) và tên vào `P`/`ORDER` ở `public/index.html`. Không cần sửa mã theo dõi.
 - **Claude kiểm tra bài** còn được nhận ra từ tiến trình đang chạy (`agy-worktree.sh verify`, `handoff.py accept/reject`),
   nên vẫn hiện kể cả khi phiên Claude đó chưa nạp hook.
 - **Agy 2 kiểu đẩy (khi không SSH được)**: chạy trên máy đó (chỉ cần Python 3, chép riêng file `remote_agent.py` cũng được):
 
 ```bash
-python3 office/remote_agent.py --server http://<IP-máy-chính>:4317 --token <token> --as agy2 --root <repo-trên-máy-đó>
+python3 office/remote_agent.py --server http://<IP-máy-chính>:4317 --token <token> --as <agy2|agy3> --root <repo-trên-máy-đó>
 ```
 
   Lệnh đầy đủ kèm token được in ra khi chạy `npm run office:lan`. Agent báo có mặt mỗi 15 giây (tên máy, IP),
-  theo dõi `handoff/tasks` và `git status` của repo trên máy đó. Quá 45 giây không thấy báo, Agy 2 hiện là ngoại tuyến 📴.
+  theo dõi `handoff/tasks` và `git status` của repo trên máy đó. Quá 45 giây không thấy báo, nhân sự đó hiện là ngoại tuyến 📴. Mỗi tài khoản chạy một tiến trình `remote_agent.py` riêng.
 - Ghi sự kiện bằng tay: `node office/emit.mjs <who> <type> [--to x] [--task id] [--text "..."]`.
 
 ## Bảo mật

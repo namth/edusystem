@@ -3,9 +3,14 @@
   "configurations": [
     {
       "name": "office",
+      "url": "http://localhost:4317"
+    },
+    {
+      "name": "office-dev",
       "runtimeExecutable": "node",
       "runtimeArgs": ["office/server.mjs"],
-      "port": 4317
+      "port": 4327,
+      "env": { "OFFICE_PORT": "4327" }
     }
   ]
 }

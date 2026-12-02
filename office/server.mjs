@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EVENTS_FILE, ROLES, appendEvent, isEvent } from './events.mjs';
+import { AGENTS, EVENTS_FILE, ROLES, appendEvent, isEvent } from './events.mjs';
 import { mainRepoRoot, watchLocal, watchRemote, watchReviews } from './handoff-watch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -87,8 +87,8 @@ function readTail() {
 function track(e) {
   if (!e.task) return;
   const info = taskInfo.get(e.task) ?? {};
-  if (e.who.startsWith('agy')) info.owner = e.who;
-  else if (e.to?.startsWith('agy')) info.owner = e.to;
+  if (AGENTS.includes(e.who)) info.owner = e.who;
+  else if (AGENTS.includes(e.to)) info.owner = e.to;
   if (e.type !== 'work') info.last = e.type;
   taskInfo.set(e.task, info);
 }
@@ -261,6 +261,6 @@ http
       .map((i) => i.address);
     console.log('Đang mở cho mạng LAN. Trên máy từ xa chạy:');
     for (const ip of ips) {
-      console.log(`  python3 office/remote_agent.py --server http://${ip}:${PORT} --token ${TOKEN} --as agy2 --root <repo>`);
+      console.log(`  python3 office/remote_agent.py --server http://${ip}:${PORT} --token ${TOKEN} --as <agy2|agy3> --root <repo>`);
     }
   });

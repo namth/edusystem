@@ -7,7 +7,9 @@ import path from 'node:path';
 export const EVENTS_FILE =
   process.env.OFFICE_EVENTS || path.join(os.homedir(), '.office-sim', 'events.jsonl');
 
-export const ROLES = ['giamdoc', 'truongphong', 'agy1', 'agy2'];
+// Lược đồ nhân sự Antigravity: agy1 = máy này; agy2, agy3 = hai tài khoản trên MacBook thợ. Thêm tài khoản mới: thêm vào đây.
+export const AGENTS = ['agy1', 'agy2', 'agy3'];
+export const ROLES = ['giamdoc', 'truongphong', ...AGENTS];
 
 export const TYPES = [
   'assign', // who giao việc cho `to` (task, text)
