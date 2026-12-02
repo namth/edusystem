@@ -168,6 +168,8 @@ VALUES (
 
 ## 5. Hợp đồng Dữ liệu API (API Contracts)
 
+> **Lưu ý (02/12/2026):** các ví dụ JSON ở §5.1–5.2 là định dạng đời đầu (`READING_MULTIPLE_CHOICE` + `options[]`). Code hiện tại không nhận mã này nữa — `validateQuestionContent` trả `400 INVALID_CONTENT`; trắc nghiệm dùng `*_MC` với `sub_questions` khi nhập và content phẳng `option_a..d` khi lưu (xem `docs/features/chuyen-doi-dang-cau-nhap-de.md`, FEAT-015). 80 câu cũ còn sót trong DB đã được chuyển bằng `scripts/fix-legacy-categories.ts` (`docs/15` §6).
+
 ### 5.1. Endpoint 1: Bóc tách Tài liệu (Parse Document)
 * **Method**: `POST`
 * **Route**: `/api/teacher/exams/ai-parse`
